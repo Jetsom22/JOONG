@@ -302,7 +302,7 @@ const CHARS=[
     lines:{cap:['봉인!'],hit:['부적을 깜빡했다…'],fin:['퇴마 완료.']}},
   {id:'santo',name:'산토',sub:'토끼 · 살림',sk:'살림꾼',sd:'말이 골인할 때마다 일반 증강 하나를 선물 받는다.',
     lines:{cap:['장부에 적어 둔다!'],hit:['손해가 막심하네!'],fin:['남는 장사!']}},
-  {id:'doris',name:'코스모 도리스',sub:'갯민숭달팽이',full:1,sk:'촉수 출발',sd:'대기 중인 말이 판에 나올 때 3칸 더.',
+  {id:'doris',name:'코스모 도리스',sub:'갯민숭달팽이',full:1,sk:'촉수 출발',sd:'대기 중인 말이 판에 나올 때 2칸 더.',
     lines:{cap:['쪽— 빨아먹었다!'],hit:['미끄러졌어…'],fin:['우주로~!']}},
   {id:'hipsel',name:'히프셀',sub:'갯민숭달팽이',full:1,sk:'점액 반동',sd:'빽도가 나오면 한 번 더, 도는 2칸 간다.',
     lines:{cap:['끈적!'],hit:['점액이 말랐어…'],fin:['미끌미끌 골인!']}},
@@ -333,7 +333,8 @@ const TIER_NAME=['일반','희귀','전설'];
 const TIER_W=[[70,25,5],[30,55,15],[10,45,45]];
 const BASE_W={'-1':5,1:15,2:33,3:27,4:13,5:7};
 const LUCKY_W={'-1':4,1:12,2:27,3:25,4:20,5:12};
-const FOCUS_W={'-1':0,1:7,2:24,3:30,4:24,5:15};
+const FOCUS_W={'-1':0,1:10,2:30,3:32,4:18,5:10};
+const MAX_THROWS=8,YM_LIMIT=4;
 const AUG={
   noback:  {g:'봉',name:'빽도 봉인',  tier:0,desc:'빽도가 나오면 도로 바뀐다.'},
   sprint:  {g:'질',name:'질주 본능',  tier:0,desc:'모가 나오면 6칸 이동.'},
@@ -353,7 +354,21 @@ const AUG={
   fate:    {g:'명',name:'운명 조작',  tier:2,desc:'[1회] 던지는 대신 원하는 결과를 고른다.',active:1,charges:1},
   golden:  {g:'금',name:'황금 윷가락',tier:2,desc:'매 턴 첫 던지기는 최소 걸.'},
   vanguard:{g:'선',name:'선발대',    tier:2,desc:'즉시 대기 중인 말 하나가 첫 모서리로 출격.'},
-  frenzy:  {g:'폭',name:'폭주',      tier:2,desc:'윷·모가 나오면 던지기 +1 추가.'}
+  frenzy:  {g:'폭',name:'폭주',      tier:2,desc:'윷·모가 나오면 던지기 +1 추가.'},
+  coin:    {g:'전',name:'동전 던지기',tier:0,desc:'빽도가 나오면 50% 확률로 모로 바뀐다.'},
+  wall:    {g:'벽',name:'철벽 출발',  tier:0,desc:'1~4번 칸(출발 직후)의 내 말은 잡히지 않는다.'},
+  insure:  {g:'험',name:'보험',      tier:0,desc:'[2회] 내 말이 잡히면 대기석 대신 1번 칸에서 다시 시작.',charges:2},
+  late:    {g:'늦',name:'늦깎이',    tier:0,desc:'골인한 말이 하나도 없으면 모든 이동 +1칸.'},
+  defuse:  {g:'해',name:'함정 해제',  tier:0,desc:'상대 함정을 밟아도 걸리지 않고 부순다.'},
+  treasure:{g:'물',name:'보물 냄새',  tier:0,desc:'얻는 즉시 판에 선물 상자 2개가 더 생긴다.'},
+  thief:   {g:'훔',name:'도둑 고양이',tier:1,desc:'상대를 잡으면 그 상대의 증강 하나를 훔친다.'},
+  curse:   {g:'저',name:'저주 인형',  tier:1,desc:'[1회] 상대 한 명의 다음 던지기를 최대 개로 만든다.',active:1,charges:1},
+  pathfinder:{g:'길',name:'지름길 장인',tier:1,desc:'모서리와 방을 지나가기만 해도 지름길로 들어간다.'},
+  twin:    {g:'쌍',name:'쌍둥이 윷',  tier:1,desc:'개가 나오면 50% 확률로 개를 하나 더 얻는다.'},
+  quake:   {g:'진',name:'지진',      tier:2,desc:'[1회] 판 위의 모든 말(내 말 포함)을 1칸 뒤로 흔든다.',active:1,charges:1},
+  swap:    {g:'바',name:'뒤죽박죽',  tier:2,desc:'[1회] 판 위 내 말 하나와 상대 말 하나의 자리를 바꾼다.',active:1,charges:1},
+  snipe:   {g:'격',name:'저격',      tier:2,desc:'[1회] 혼자 있는 상대 말 하나를 대기석으로 보낸다.',active:1,charges:1},
+  blast:   {g:'파',name:'폭발 착지',  tier:2,desc:'상대를 잡으면 앞뒤로 이웃한 칸의 상대 말도 함께 잡는다.'}
 };
 
 /* =====================================================================
@@ -371,6 +386,10 @@ const POS={};
   POS[25]=L(C10,CEN,1/3);POS[26]=L(C10,CEN,2/3);POS[27]=L(CEN,C0,1/3);POS[28]=L(CEN,C0,2/3);
 })();
 const SPECIAL_NODES=[0,5,10,15,22];
+const ADJ={};
+(function(){const E=[];for(let i=0;i<19;i++)E.push([i,i+1]);E.push([19,0]);
+  [[5,20],[20,21],[21,22],[22,23],[23,24],[24,15],[10,25],[25,26],[26,22],[22,27],[27,28],[28,0]].forEach(e=>E.push(e));
+  E.forEach(([a,b])=>{(ADJ[a]=ADJ[a]||[]).push(b);(ADJ[b]=ADJ[b]||[]).push(a)});})();
 function stepForward(node,first,prev){
   if(node===-1)return 1;
   if(node===0)return 'F';
@@ -384,11 +403,11 @@ function stepForward(node,first,prev){
   if(node===27)return 28;if(node===28)return 'F';
   return 'F';
 }
-function walk(from,trail,steps){
+function walk(from,trail,steps,pf){
   let cur=from;const t=from<0?[]:trail.slice();const path=[];
   let prev=t.length>=2?t[t.length-2]:null;
   for(let i=0;i<steps;i++){
-    const nx=stepForward(cur,i===0,prev);
+    const nx=stepForward(cur,i===0||(pf&&(cur===5||cur===10||cur===22)),prev);
     if(nx==='F')return{dest:-2,trail:[],path,finish:true};
     path.push(nx);t.push(nx);prev=cur;cur=nx;
   }
@@ -456,16 +475,24 @@ function grantAug(s,p,id){
   const P=s.players[p],A=AUG[id];
   P.augs.push(id);if(A.charges)P.charges[id]=(P.charges[id]||0)+A.charges;
   log(s,p,`${P.name}: 증강 「${A.name}」 획득`);
+  if(id==='treasure'){for(let k=0;k<2;k++){const free=emptyNodes(s);if(free.length)s.tiles.push({node:pick(free),k:'gift'})}}
   if(id==='vanguard'){
     const i=P.pieces.findIndex(pc=>pc.pos===-1);
     if(i>=0)applyMove(s,p,{idxs:[i],dest:5,trail:[1,2,3,4,5],path:[1,2,3,4,5],finish:false},'선발대 출격',false);
   }
 }
+function addThrows(s,n){
+  if(n<=0)return 0;
+  const g=Math.max(0,Math.min(n,MAX_THROWS-(s.turnThrows+s.throwsLeft)));
+  s.throwsLeft+=g;
+  if(g<n&&!s.tired){s.tired=true;log(s,s.turn,`숨이 차서 더는 못 던져요 (한 턴 최대 ${MAX_THROWS}번)`);fx(s,{k:'tired',p:s.turn})}
+  return g;
+}
 function startTurn(s){
   s.turnKey++;const P=s.players[s.turn];
-  s.pending=[];s.turnThrows=0;s.throwsLeft=1;
-  if(P.bonus){s.throwsLeft+=P.bonus;log(s,s.turn,`복수의 칼날: 던지기 +${P.bonus}`);P.bonus=0}
-  if(has(P,'wind')&&Math.random()<.3){s.throwsLeft++;log(s,s.turn,'순풍이 분다: 던지기 +1')}
+  s.pending=[];s.turnThrows=0;s.throwsLeft=1;s.ymTurn=0;s.tired=false;
+  if(P.bonus){addThrows(s,P.bonus);log(s,s.turn,`복수의 칼날: 던지기 +${P.bonus}`);P.bonus=0}
+  if(has(P,'wind')&&Math.random()<.3){addThrows(s,1);log(s,s.turn,'순풍이 분다: 던지기 +1')}
   s.phase='throw';
 }
 function endTurn(s){
@@ -491,19 +518,26 @@ function pushBack(s,q,idxs,steps){
 function doThrow(s,forced,focus){
   const p=s.turn,P=s.players[p];let v=forced!=null?forced:rollValue(P,focus);let note='';
   if(forced==null&&s.turnThrows===0&&has(P,'golden')&&v<3){v=3;note='황금 윷가락'}
+  if(forced==null&&v===-1&&has(P,'coin')&&Math.random()<.5){v=5;note='동전 던지기'}
   if(v===-1&&has(P,'noback')){v=1;note='빽도 봉인'}
+  if(forced==null&&P.cursed){P.cursed=false;if(v>2){v=2;note='저주 인형'}}
   s.turnThrows++;s.throwsLeft--;
-  let extra=v>=4?(has(P,'frenzy')?2:1):0;
-    if(v===-1&&isC(P,'hipsel')){extra+=1;note=note||'점액 반동'}
-  s.throwsLeft+=extra;
-  const id=s.seq++;s.pending.push({id,v,extra});
+  const id=s.seq++;
   s.lastThrow={id,v,by:p,n:(s.lastThrow?s.lastThrow.n:0)+1,turnKey:s.turnKey,note,focus:!!focus};
-  log(s,p,`${P.name}: ${NAMES[v]}${focus?' (기합)':''}${note?` · ${note}`:''}${extra?' · 한 번 더':''}`);
-  if(s.pending.filter(x=>x.v>=4).length>=4){
-    const n=s.pending.length;s.pending=[];s.throwsLeft=0;
-    log(s,p,`${P.name}: 윷·모가 4번! 쌓인 결과 ${n}개가 모두 무효`);fx(s,{k:'void',p,n});
-    return;
+  if(v>=4){
+    s.ymTurn=(s.ymTurn||0)+1;
+    if(s.ymTurn>=YM_LIMIT){
+      const n=s.pending.length+1;s.pending=[];s.throwsLeft=0;
+      log(s,p,`${P.name}: ${NAMES[v]}! 윷·모가 이번 턴 ${YM_LIMIT}번째 — 쌓인 결과 ${n}개 모두 무효`);fx(s,{k:'void',p,n});
+      return;
+    }
   }
+  let want=v>=4?(has(P,'frenzy')?2:1):0;
+  if(v===-1&&isC(P,'hipsel')){want+=1;note=note||'점액 반동'}
+  const extra=addThrows(s,want);
+  s.pending.push({id,v,extra});
+  log(s,p,`${P.name}: ${NAMES[v]}${focus?' (기합)':''}${note?` · ${note}`:''}${extra?' · 한 번 더':''}`);
+  if(v===2&&has(P,'twin')&&Math.random()<.5){s.pending.push({id:s.seq++,v:2,extra:0});log(s,p,'쌍둥이 윷: 개 하나 더!')}
   if(v>=3&&isC(P,'ivy')){
     const g=leadOpponentGroup(s,p);
     if(g){pushBack(s,g.q,g.idxs,2);fx(s,{k:'skill',p,node:g.from,t:'덩굴 당기기!'});log(s,p,`덩굴 당기기: ${s.players[g.q].name}의 말을 2칸 끌어당겼다`)}
@@ -516,8 +550,9 @@ function effSteps(P,v,from,count){
   if(v===1&&has(P,'leap'))st=3;
   else if(v===1&&isC(P,'hipsel'))st=2;
   if((v===3||v===1)&&isC(P,'rito'))st+=1;
-  if(from===-1){if(has(P,'dash'))st+=1;if(isC(P,'doris'))st+=3;if(isC(P,'willow'))st+=1}
+  if(from===-1){if(has(P,'dash'))st+=1;if(isC(P,'doris'))st+=2;if(isC(P,'willow'))st+=1}
   if(count>=2&&has(P,'piggy'))st+=1;
+  if(v>0&&has(P,'late')&&!P.pieces.some(x=>x.pos===-2))st+=1;
   if(count>=2&&isC(P,'sato'))st+=1;
   return st;
 }
@@ -534,7 +569,7 @@ function simGroup(s,p,from,v,raw){
     const t=backTrail(lead.trail);const d=t[t.length-1];
     return{idxs,dest:d,trail:t,path:[d],finish:false};
   }
-  return Object.assign({idxs},walk(from,lead.trail,raw?v:effSteps(P,v,from,idxs.length)));
+  return Object.assign({idxs},walk(from,lead.trail,raw?v:effSteps(P,v,from,idxs.length),has(P,'pathfinder')));
 }
 function groupsOf(s,p){
   const P=s.players[p],m=new Map();
@@ -545,31 +580,51 @@ function groupsOf(s,p){
 }
 function canUse(s,p,v){const P=s.players[p];return v===-1?P.pieces.some(pc=>pc.pos>=0):P.pieces.some(pc=>pc.pos!==-2)}
 function sendHome(P,idxs){idxs.forEach(i=>{P.pieces[i].pos=-1;P.pieces[i].trail=[]})}
-function land(s,p,idxs,dest,inTurn){
-  const P=s.players[p];let caught=0,bounced=false;
+function captureAt(s,p,dest,primary,st){
+  const P=s.players[p];let caught=0;
   s.players.forEach((Q,q)=>{
-    if(q===p||bounced||dest<0)return;
+    if(q===p||st.bounced||dest<0)return;
     const vi=groupIdxs(Q,dest);if(!vi.length)return;
     if(has(Q,'stealth')&&dest>=20){fx(s,{k:'save',p:q,node:dest,t:'은신술!'});log(s,q,`${Q.name}의 말이 지름길에 숨었다`);return}
+    if(has(Q,'wall')&&dest>=1&&dest<=4){fx(s,{k:'save',p:q,node:dest,t:'철벽!'});log(s,q,`철벽 출발: ${Q.name}의 말은 잡히지 않는다`);return}
     if(isC(Q,'sato')&&vi.length>=2){fx(s,{k:'save',p:q,node:dest,t:'솜구름!'});log(s,q,`솜구름이 ${Q.name}의 업힌 말을 지켰다`);return}
     if(Q.charges.shield>0){Q.charges.shield--;fx(s,{k:'save',p:q,node:dest,t:'수호 부적!'});log(s,q,`수호 부적이 ${Q.name}의 말을 지켰다`);return}
     if(isC(Q,'ghost')&&Math.random()<.5){pushBack(s,q,vi,1);fx(s,{k:'save',p:q,node:dest,t:'깜빡!'});log(s,q,`${Q.name}의 말이 깜빡 사라져 한 칸 뒤로 피했다`);return}
-    sendHome(Q,vi);caught+=vi.length;
+    if(Q.charges.insure>0){Q.charges.insure--;vi.forEach(i=>{Q.pieces[i].pos=1;Q.pieces[i].trail=[1]});log(s,q,`보험: ${Q.name}의 말이 1번 칸에서 다시 시작`)}
+    else sendHome(Q,vi);
+    caught+=vi.length;
     if(has(Q,'revenge'))Q.bonus++;
     fx(s,{k:'cap',p,q,node:dest,n:vi.length});
     log(s,p,`${P.name}이(가) ${Q.name}의 말 ${vi.length}개를 잡았다`);
-    if(isC(Q,'thistle')){sendHome(P,idxs);bounced=true;fx(s,{k:'thorn',p:q,q:p,node:dest});log(s,q,`가시 반격: ${P.name}의 말도 대기석으로`)}
+    if(has(P,'thief')&&!st.stole){
+      const pool=Q.augs.filter(a=>!has(P,a)&&a!=='vanguard'&&a!=='treasure');
+      if(pool.length){st.stole=true;const a=pick(pool);Q.augs.splice(Q.augs.indexOf(a),1);P.augs.push(a);
+        if(AUG[a].charges){P.charges[a]=(P.charges[a]||0)+(Q.charges[a]||0);Q.charges[a]=0}
+        fx(s,{k:'skill',p,node:dest,t:`「${AUG[a].name}」 훔쳤다!`});log(s,p,`도둑 고양이: ${Q.name}의 「${AUG[a].name}」을(를) 훔쳤다`)}
+    }
+    if(primary&&isC(Q,'thistle')){sendHome(P,st.idxs);st.bounced=true;fx(s,{k:'thorn',p:q,q:p,node:dest});log(s,q,`가시 반격: ${P.name}의 말도 대기석으로`)}
   });
+  return caught;
+}
+function land(s,p,idxs,dest,inTurn){
+  const P=s.players[p];const st={bounced:false,stole:false,idxs};
+  let caught=captureAt(s,p,dest,true,st);
+  if(caught&&has(P,'blast')&&!st.bounced){
+    let more=0;(ADJ[dest]||[]).forEach(n=>{more+=captureAt(s,p,n,false,st)});
+    if(more){fx(s,{k:'skill',p,node:dest,t:'폭발 착지!'});log(s,p,`폭발 착지: 이웃 칸의 말 ${more}개도 함께 잡았다`)}
+    caught+=more;
+  }
+  let bounced=st.bounced;
   if(!bounced){
     const ti=s.traps.findIndex(t=>t.node===dest&&t.owner!==p);
     if(ti>=0){
       const t=s.traps[ti];s.traps.splice(ti,1);
-      if(isC(P,'oto')){fx(s,{k:'save',p,node:dest,t:'퇴마!'});log(s,p,`${P.name}이(가) ${s.players[t.owner].name}의 함정을 부쉈다`)}
+      if(isC(P,'oto')||has(P,'defuse')){fx(s,{k:'save',p,node:dest,t:'함정 해제!'});log(s,p,`${P.name}이(가) ${s.players[t.owner].name}의 함정을 부쉈다`)}
       else if(P.charges.shield>0){P.charges.shield--;fx(s,{k:'save',p,node:dest,t:'수호 부적!'});log(s,p,`수호 부적이 함정을 막았다`)}
       else{sendHome(P,idxs);bounced=true;fx(s,{k:'trap',p,q:t.owner,node:dest});log(s,t.owner,`${P.name}의 말이 ${s.players[t.owner].name}의 함정에 빠졌다`)}
     }
   }
-  if(caught&&inTurn){let n=1+(has(P,'hunter')?1:0);if(isC(P,'hanato')&&Math.random()<.25){n++;fx(s,{k:'skill',p,node:dest,t:'발도!'})}s.throwsLeft+=n;log(s,p,`잡았으니 던지기 +${n}`)}
+  if(caught&&inTurn){let n=1+(has(P,'hunter')?1:0);if(isC(P,'hanato')&&Math.random()<.25){n++;fx(s,{k:'skill',p,node:dest,t:'발도!'})}const g=addThrows(s,n);if(g)log(s,p,`잡았으니 던지기 +${g}`)}
   if(inTurn&&!bounced&&P.pieces[idxs[0]].pos===dest)tileEffect(s,p,idxs,dest);
   return caught;
 }
@@ -577,7 +632,7 @@ function tileEffect(s,p,idxs,dest){
   const ti=s.tiles.findIndex(t=>t.node===dest);if(ti<0)return;
   const t=s.tiles[ti],P=s.players[p];
   const relocate=()=>{const i=s.tiles.indexOf(t);if(i>=0)s.tiles.splice(i,1);const free=emptyNodes(s).filter(n=>n!==dest);if(free.length)s.tiles.push({node:pick(free),k:t.k})};
-  if(t.k==='star'){relocate();s.throwsLeft++;fx(s,{k:'star',p,node:dest});log(s,p,`${P.name}: 반짝 별, 한 번 더`)}
+  if(t.k==='star'){relocate();addThrows(s,1);fx(s,{k:'star',p,node:dest});log(s,p,`${P.name}: 반짝 별, 한 번 더`)}
   else if(t.k==='warp'){
     relocate();
     idxs.forEach(i=>{const pc=P.pieces[i];pc.trail=pc.trail.concat([22]);pc.pos=22});
@@ -635,7 +690,7 @@ function applyAction(s,a){
       if(!(P.charges.reroll>0))return'다시 던지기를 쓸 수 없어요';
       if(!lt||lt.by!==p||lt.turnKey!==s.turnKey)return'다시 던질 결과가 없어요';
       const i=s.pending.findIndex(x=>x.id===lt.id);if(i<0)return'이미 사용한 결과예요';
-      const old=s.pending[i];s.pending.splice(i,1);s.throwsLeft+=1-old.extra;P.charges.reroll--;
+      const old=s.pending[i];s.pending.splice(i,1);s.throwsLeft+=1-old.extra;if(old.v>=4)s.ymTurn=Math.max(0,(s.ymTurn||0)-1);P.charges.reroll--;
       log(s,p,`${P.name}: ${NAMES[old.v]}을(를) 버리고 다시 던진다`);doThrow(s,null);break;}
     case'move':{
       if(s.phase!=='move')return'먼저 윷을 모두 던지세요';
@@ -657,6 +712,29 @@ function applyAction(s,a){
       const idxs=groupIdxs(Q,a.from);if(!idxs.length)return'그 칸에 말이 없어요';
       P.charges.gust--;pushBack(s,a.target,idxs,2);
       fx(s,{k:'skill',p,node:a.from,t:'역풍!'});log(s,p,`${P.name}의 역풍: ${Q.name}의 말이 2칸 밀려났다`);break;}
+    case'curse':{
+      if(!(P.charges.curse>0))return'저주 인형이 없어요';
+      const Q=s.players[a.target];if(!Q||a.target===p)return'상대를 골라주세요';
+      P.charges.curse--;Q.cursed=true;fx(s,{k:'curse',p,q:a.target});log(s,p,`${P.name}이(가) ${Q.name}에게 저주를 걸었다 (다음 던지기 최대 개)`);break;}
+    case'quake':{
+      if(!(P.charges.quake>0))return'지진을 쓸 수 없어요';
+      P.charges.quake--;
+      s.players.forEach((Q,q)=>groupsOf(s,q).forEach(g=>{if(g.from>=0)pushBack(s,q,g.idxs,1)}));
+      fx(s,{k:'quake',p});log(s,p,`${P.name}의 지진! 판 위의 모든 말이 1칸 뒤로`);break;}
+    case'swap':{
+      if(!(P.charges.swap>0))return'뒤죽박죽을 쓸 수 없어요';
+      const Q=s.players[a.target];if(!Q||a.target===p||!(a.from>=0)||!(a.tfrom>=0))return'말을 골라주세요';
+      const mine=groupIdxs(P,a.from),theirs=groupIdxs(Q,a.tfrom);if(!mine.length||!theirs.length)return'그 칸에 말이 없어요';
+      const mt=P.pieces[mine[0]].trail.slice(),tt=Q.pieces[theirs[0]].trail.slice();
+      mine.forEach(i=>{P.pieces[i].pos=a.tfrom;P.pieces[i].trail=tt.slice()});
+      theirs.forEach(i=>{Q.pieces[i].pos=a.from;Q.pieces[i].trail=mt.slice()});
+      P.charges.swap--;s.lastMove={n:(s.lastMove?s.lastMove.n:0)+1,p,idxs:mine,path:[a.tfrom],finish:false};
+      fx(s,{k:'skill',p,node:a.tfrom,t:'뒤죽박죽!'});log(s,p,`${P.name}의 뒤죽박죽: ${Q.name}의 말과 자리를 바꿨다`);break;}
+    case'snipe':{
+      if(!(P.charges.snipe>0))return'저격을 쓸 수 없어요';
+      const Q=s.players[a.target];if(!Q||a.target===p||!(a.from>=0))return'상대 말을 골라주세요';
+      const vi=groupIdxs(Q,a.from);if(vi.length!==1)return'혼자 있는 말만 저격할 수 있어요';
+      P.charges.snipe--;sendHome(Q,vi);fx(s,{k:'cap',p,q:a.target,node:a.from,n:1});log(s,p,`${P.name}의 저격! ${Q.name}의 말이 대기석으로`);break;}
     default:return'알 수 없는 행동';
   }
   advance(s);return null;
@@ -704,6 +782,15 @@ function aiAct(s){
     return{type:'pick',aug:o[0],actor:i};
   }
   if(s.phase==='throw'){
+    const opp=s.players.map((Q,q)=>({Q,q})).filter(o=>o.q!==p);
+    if(P.charges.curse>0&&s.turnThrows===0&&Math.random()<.5){const lead=opp.sort((a,b)=>progress(b.Q)-progress(a.Q))[0];if(lead&&!lead.Q.cursed)return{type:'curse',target:lead.q,actor:p}}
+    if(P.charges.snipe>0){let best=null;opp.forEach(({Q,q})=>groupsOf(s,q).forEach(g=>{if(g.from<0||g.idxs.length!==1)return;const rem=remaining(g.from,Q.pieces[g.idxs[0]].trail);if(rem<=12&&(!best||rem<best.rem))best={q,from:g.from,rem}}));if(best)return{type:'snipe',target:best.q,from:best.from,actor:p}}
+    if(P.charges.swap>0){
+      const mine=groupsOf(s,p).filter(g=>g.from>=0).map(g=>({g,rem:remaining(g.from,P.pieces[g.idxs[0]].trail)})).sort((a,b)=>b.rem-a.rem)[0];
+      let th=null;opp.forEach(({Q,q})=>groupsOf(s,q).forEach(g=>{if(g.from<0)return;const rem=remaining(g.from,Q.pieces[g.idxs[0]].trail);if(!th||rem<th.rem)th={q,from:g.from,rem}}));
+      if(mine&&th&&mine.rem-th.rem>=6)return{type:'swap',from:mine.g.from,target:th.q,tfrom:th.from,actor:p};
+    }
+    if(P.charges.quake>0&&Math.random()<.4){const onB=q=>s.players[q].pieces.filter(x=>x.pos>=0).length;const mine=onB(p),theirs=opp.reduce((a,o)=>a+onB(o.q),0);if(theirs>=mine*2+2)return{type:'quake',actor:p}}
     if(P.charges.gust>0){
       let best=null;s.players.forEach((Q,q)=>{if(q===p)return;groupsOf(s,q).forEach(g=>{if(g.from<0)return;const rem=remaining(g.from,Q.pieces[g.idxs[0]].trail);const v=g.idxs.length*3+(12-rem);if(rem<=7&&(!best||v>best.v))best={v,q,from:g.from}})});
       if(best&&Math.random()<.7)return{type:'gust',target:best.q,from:best.from,actor:p};
@@ -1064,8 +1151,10 @@ function placePieces(){
       el.classList.toggle('top',top);if(top)el.querySelector('.badge text').textContent=same.length;
       let mv=false,tg=false;
       if(ctl&&!ui.anim){
-        if(ui.mode==='teleport')tg=p===S.turn&&pc.pos>=0;
-        else if(ui.mode==='gust')tg=p!==S.turn&&pc.pos>=0;
+        if(ui.mode==='teleport'||ui.mode==='swapA')tg=p===S.turn&&pc.pos>=0;
+        else if(ui.mode==='gust'||ui.mode==='swapB')tg=p!==S.turn&&pc.pos>=0;
+        else if(ui.mode==='snipe')tg=p!==S.turn&&pc.pos>=0&&groupIdxs(P,pc.pos).length===1;
+        else if(ui.mode==='curse')tg=p!==S.turn&&pc.pos!==-2;
         else if(!ui.mode&&S.phase==='move'&&pd&&p===S.turn){if(pc.pos>=0)mv=true;else if(pc.pos===-1&&i===firstHome&&pd.v!==-1)mv=true}
       }
       el.classList.toggle('movable',mv);el.classList.toggle('target',tg);
@@ -1137,7 +1226,10 @@ function playFx(f){
     case'warp':SND.play('warp');if(at){burst(at[0],at[1],['#7a5cd6','#c9b8ff'],18);bubble(POS[22][0],POS[22][1],'슝—!',ch(f.p))}break;
     case'gift':SND.play('gift');if(at){burst(at[0],at[1],['#e8553f','#ffd65a','#fff'],20);bubble(at[0],at[1],`「${AUG[f.aug].name}」 획득!`,ch(f.p))}break;
     case'save':SND.play('save');if(at)bubble(at[0],at[1],f.t,ch(f.p));break;
-    case'void':setTimeout(()=>{SND.play('trap');shake();showBanner('무효!','윷·모 4번 · 결과 '+f.n+'개 날아감','#5b616e');const [x,y]=seatXY(f.p);bubble(x,y,'아까워…!',ch(f.p))},1250);break;
+    case'void':setTimeout(()=>{SND.play('trap');shake();showBanner('무효!','윷·모 '+YM_LIMIT+'번째 · 결과 '+f.n+'개 날아감','#5b616e');const [x,y]=seatXY(f.p);bubble(x,y,'아까워…!',ch(f.p))},1250);break;
+    case'tired':{SND.play('miss');const [x,y]=seatXY(f.p);bubble(x,y,'헉헉… 더는 못 던져!',ch(f.p));break}
+    case'curse':{SND.play('trap');const [x,y]=seatXY(f.q);bubble(x,y,'으스스… 저주다!',ch(f.q));break}
+    case'quake':SND.play('cap');shake();setTimeout(shake,420);showBanner('지진!','판 위의 모든 말이 1칸 뒤로','#7a5634');break;
     case'skill':SND.play('save');if(at){burst(at[0],at[1],['#7cc576','#fff'],12);bubble(at[0],at[1],f.t,ch(f.p))}break;
   }
 }
@@ -1223,7 +1315,8 @@ function renderTurnCard(){
   else if(S.phase==='over'){p=S.winner;title=`${S.players[p].name} 승리`;sub='축하해요!'}
   else{title=S.players[p].name;sub=isAICtl(p)?'AI가 생각하는 중…':canControl(p)?'내 차례':'상대 차례'}
   const P=S.players[p],C=CHAR[P.char];
-  const pips=S.phase==='throw'||S.phase==='move'?`<div class="pips">남은 던지기 ${Array.from({length:S.throwsLeft},()=>'<span class="pip"></span>').join('')||'<b>0</b>'}</div>`:'';
+  const ym=S.ymTurn||0,danger=ym>=YM_LIMIT-1;
+  const pips=S.phase==='throw'||S.phase==='move'?`<div class="pips">남은 던지기 ${Array.from({length:S.throwsLeft},()=>'<span class="pip"></span>').join('')||'<b>0</b>'}<span style="margin-left:8px;${danger?'color:#d1381c;font-weight:800':''}">윷·모 ${ym}/${YM_LIMIT-1}${danger?' · 한 번 더 나오면 무효!':''}</span></div>`:'';
   const emo=NET.mode!=='local'||S.players.filter(Q=>Q.kind==='human').length>1?`<div class="emotes"><span>반응 보내기</span>${EMOTES.map(e=>`<button class="emo" data-act="emote" data-e="${e}">${e}</button>`).join('')}</div>`:'';
   el.innerHTML=`<div class="turnRow">${av(P.char,p,64)}<div style="flex:1"><div class="turnName">${esc(title)}</div><div class="turnSub">${esc(C.name)} · ${esc(sub)}</div><div class="skill"><b>${esc(C.sk)}</b>${esc(C.sd)}</div>${pips}</div></div>${emo}`;
 }
@@ -1231,7 +1324,7 @@ function renderPlayers(){
   const el=$('#players');
   if(!S||!S.players||S.phase==='lobby'){el.innerHTML='<div class="muted">플레이어가 모이면 여기에 표시됩니다.</div>';return}
   el.innerHTML=S.players.map((P,p)=>{
-    const tags=(P.kind==='ai'?'<span class="tag">AI</span>':'')+(P.kind==='human'&&!P.online?'<span class="tag">오프라인</span>':'')+(canControl(p)&&NET.mode!=='local'?'<span class="tag" style="background:#fff0d6;color:#a15c00">나</span>':'')+(P.bonus?`<span class="tag">다음 턴 +${P.bonus}</span>`:'');
+    const tags=(P.kind==='ai'?'<span class="tag">AI</span>':'')+(P.kind==='human'&&!P.online?'<span class="tag">오프라인</span>':'')+(canControl(p)&&NET.mode!=='local'?'<span class="tag" style="background:#fff0d6;color:#a15c00">나</span>':'')+(P.bonus?`<span class="tag">다음 턴 +${P.bonus}</span>`:'')+(P.cursed?'<span class="tag" style="background:#ece4ff;color:#5a3cb0">저주</span>':'');
     const prog=P.pieces.map(pc=>`<i class="${pc.pos===-2?'dn':pc.pos>=0?'on':''}" style="${pc.pos>=0?`background:${COLORS[p].c}`:''}"></i>`).join('');
     const charges=(!has(P,'shield')&&P.charges.shield>0?`<span class="ag" title="나무껍질">${glyph('shield')}수호 부적 ×${P.charges.shield}</span>`:'')+(!has(P,'trap')&&P.charges.trap>0?`<span class="ag" title="거미줄">${glyph('trap')}함정 ×${P.charges.trap}</span>`:'');
     return`<div class="pl${p===S.turn&&S.phase!=='augment'&&S.phase!=='over'?' turn':''}">${av(P.char,p,48)}<div style="flex:1">
@@ -1254,6 +1347,10 @@ function renderThrowBox(){
   else if(ui.mode==='trap')m='함정을 놓을 빈 칸을 누르세요';
   else if(ui.mode==='teleport')m='2칸 앞으로 보낼 내 말을 누르세요';
   else if(ui.mode==='gust')m='밀어낼 상대 말을 누르세요';
+  else if(ui.mode==='snipe')m='저격할 상대 말(혼자 있는 말)을 누르세요';
+  else if(ui.mode==='curse')m='저주를 걸 상대의 말을 아무거나 누르세요';
+  else if(ui.mode==='swapA')m='자리를 바꿀 내 말을 누르세요';
+  else if(ui.mode==='swapB')m='바꿀 상대 말을 누르세요';
   else if(S.phase==='throw')m=ui.gauge?'지금이다 싶을 때 멈추세요!':`윷을 던지세요 · 남은 던지기 ${S.throwsLeft}`;
   else m='결과를 고르고, 움직일 말을 누르세요';
   msg.textContent=m;
@@ -1267,7 +1364,13 @@ function renderThrowBox(){
       if(P.charges.reroll>0&&lt&&lt.by===S.turn&&lt.turnKey===S.turnKey&&S.pending.some(x=>x.id===lt.id))b+=`<button class="abil" data-act="reroll">${glyph('reroll')}다시 던지기 (${NAMES[lt.v]}) <em>×${P.charges.reroll}</em></button>`;
       if(P.charges.trap>0)b+=`<button class="abil" data-act="mode" data-m="trap">${glyph('trap')}함정 <em>×${P.charges.trap}</em></button>`;
       if(P.charges.teleport>0&&P.pieces.some(z=>z.pos>=0))b+=`<button class="abil" data-act="mode" data-m="teleport">${glyph('teleport')}축지법 <em>×${P.charges.teleport}</em></button>`;
-      if(P.charges.gust>0&&S.players.some((Q,q)=>q!==S.turn&&Q.pieces.some(z=>z.pos>=0)))b+=`<button class="abil" data-act="mode" data-m="gust">${glyph('gust')}역풍 <em>×${P.charges.gust}</em></button>`;
+      const oppOn=S.players.some((Q,q)=>q!==S.turn&&Q.pieces.some(z=>z.pos>=0)),meOn=P.pieces.some(z=>z.pos>=0);
+      const oppAlone=S.players.some((Q,q)=>q!==S.turn&&Q.pieces.some(z=>z.pos>=0&&groupIdxs(Q,z.pos).length===1));
+      if(P.charges.gust>0&&oppOn)b+=`<button class="abil" data-act="mode" data-m="gust">${glyph('gust')}역풍 <em>×${P.charges.gust}</em></button>`;
+      if(P.charges.curse>0)b+=`<button class="abil" data-act="mode" data-m="curse">${glyph('curse')}저주 인형 <em>×${P.charges.curse}</em></button>`;
+      if(P.charges.snipe>0&&oppAlone)b+=`<button class="abil" data-act="mode" data-m="snipe">${glyph('snipe')}저격 <em>×${P.charges.snipe}</em></button>`;
+      if(P.charges.swap>0&&oppOn&&meOn)b+=`<button class="abil" data-act="mode" data-m="swapA">${glyph('swap')}뒤죽박죽 <em>×${P.charges.swap}</em></button>`;
+      if(P.charges.quake>0&&(oppOn||meOn))b+=`<button class="abil" data-act="quake">${glyph('quake')}지진 <em>×${P.charges.quake}</em></button>`;
     }
   }
   act.innerHTML=a;ab.innerHTML=b;
@@ -1285,7 +1388,7 @@ function RULES(){return`<details><summary>규칙</summary><ul>
 <li>도 1 · 개 2 · 걸 3 · 윷 4 · 모 5칸, 빽도는 1칸 뒤로. <b>윷·모</b>가 나오거나 <b>상대를 잡으면</b> 한 번 더.</li>
 <li>모서리(뒷모·찌모)나 가운데 방에 <b>멈추면</b> 지름길로 들어갑니다. 같은 칸의 내 말끼리는 업혀서 함께 움직여요.</li>
 <li>던지기를 모두 마친 뒤 나온 결과를 원하는 순서와 말에 나눠 씁니다.</li>
-<li><b>욕심 금지</b>: 아직 안 쓴 결과에 윷·모가 4개 이상 쌓이면 쌓인 결과가 모두 무효가 되고 차례가 넘어갑니다.</li>
+<li><b>욕심 금지</b>: 한 턴에 윷·모가 4번째로 나오면 그때까지 쌓인 결과가 모두 무효가 되고 차례가 끝나요. 한 턴에 던질 수 있는 횟수는 최대 8번이에요.</li>
 <li><b>기합 게이지</b>: 던질 때 바늘을 금색 구간에 맞춰 멈추면 빽도가 안 나오고 윷·모가 잘 나와요.</li>
 <li><b>특수 칸</b>: 반짝 별(한 번 더) · 소용돌이(방으로 순간이동) · 선물 상자(증강 즉시 획득). 한 번 쓰면 다른 칸으로 옮겨 가요. 함정은 상대만 걸려요.</li>
 <li><b>증강</b>: 1·3·5라운드 시작에 3장 중 1장. 가장 뒤처진 사람은 <b>역전 보너스</b>로 더 높은 등급이 나와요.</li>
@@ -1456,6 +1559,7 @@ document.addEventListener('click',e=>{
     case'fate-close':ui.fateOpen=false;render();break;
     case'fate':ui.fateOpen=false;dispatch({type:'fate',v:+d.v,actor:S.turn});render();break;
     case'reroll':dispatch({type:'reroll',actor:S.turn});break;
+    case'quake':dispatch({type:'quake',actor:S.turn});break;
     case'mode':ui.mode=d.m;render();break;
     case'cancel-mode':ui.mode=null;render();break;
     case'chip':ui.selPid=+d.pid;render();break;
@@ -1473,6 +1577,10 @@ $('#board').addEventListener('click',e=>{
   const p=+pcEl.dataset.p,pc=S.players[p].pieces[+pcEl.dataset.i];
   if(ui.mode==='teleport'&&pcEl.classList.contains('target')){ui.mode=null;dispatch({type:'teleport',from:pc.pos,actor:S.turn});render();return}
   if(ui.mode==='gust'&&pcEl.classList.contains('target')){ui.mode=null;dispatch({type:'gust',target:p,from:pc.pos,actor:S.turn});render();return}
+  if(ui.mode==='snipe'&&pcEl.classList.contains('target')){ui.mode=null;dispatch({type:'snipe',target:p,from:pc.pos,actor:S.turn});render();return}
+  if(ui.mode==='curse'&&pcEl.classList.contains('target')){ui.mode=null;dispatch({type:'curse',target:p,actor:S.turn});render();return}
+  if(ui.mode==='swapA'&&pcEl.classList.contains('target')){ui.swapFrom=pc.pos;ui.mode='swapB';render();return}
+  if(ui.mode==='swapB'&&pcEl.classList.contains('target')){ui.mode=null;dispatch({type:'swap',from:ui.swapFrom,target:p,tfrom:pc.pos,actor:S.turn});render();return}
   if(pcEl.classList.contains('movable')){const pd=selectedPending();if(!pd)return;clearHL();dispatch({type:'move',pid:pd.id,from:pc.pos>=0?pc.pos:-1,actor:S.turn})}
 });
 function clearHL(){$('#hlLayer').innerHTML=''}
@@ -1497,7 +1605,7 @@ document.addEventListener('keydown',e=>{
 });
 window.addEventListener('beforeunload',()=>{try{if(NET.hostConn)NET.hostConn.send({t:'leave'})}catch(e){}});
 
-window.__yut={get S(){return S},set S(v){S=v},walk,stepForward,backTrail,newGame,applyAction,aiAct,advance,AUG,CHARS,NET,commit,canControl};
+window.__yut={get S(){return S},set S(v){S=v},progress,walk,stepForward,backTrail,newGame,applyAction,aiAct,advance,AUG,CHARS,NET,commit,canControl};
 buildBoard();render();
 </script>
 </body>
