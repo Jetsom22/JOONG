@@ -10,7 +10,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 :root{
   --felt:#183c35;--felt2:#0e2622;
@@ -765,56 +764,94 @@ const SND={
 };
 
 /* =====================================================================
-   네트워크 (PeerJS · 방 코드)
+   네트워크 (Cloudflare Worker 중계 서버 · 방 코드)
+   방장 브라우저가 규칙을 처리하고, 서버(Durable Object)는 메시지만 전달한다.
    ===================================================================== */
-const NET={mode:'local',peer:null,conns:new Map(),hostConn:null,code:null};
-const CID=(()=>{let c=store.get('augyut_cid');if(!c){c=Math.random().toString(36).slice(2,10);store.set('augyut_cid',c)}return c})();
-const PREFIX='augyut-v1-';
+const RELAY='wss://augyut-relay.jetsomk22.workers.dev';
+const NET={mode:'local',link:null,conns:new Map(),hostConn:null,code:null};
+const CID=(()=>{let c=store.get('augyut_cid');if(!c||!/^[a-z0-9]{6,24}$/.test(c)){c='';while(c.length<10)c+=Math.random().toString(36).slice(2);c=c.slice(0,10);store.set('augyut_cid',c)}return c})();
 function safeReplace(u){try{history.replaceState(null,'',u)}catch(e){}}
 function genCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<4;i++)c+=A[rnd(A.length)];return c}
 function myName(){return((document.getElementById('nameIn')||{}).value||store.get('augyut_name')||'').trim()||'플레이어'}
-function hostRoom(name){
-  if(typeof Peer==='undefined'){toast('온라인 모듈을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');return}
-  const code=genCode();toast('방을 만드는 중…');
-  const peer=new Peer(PREFIX+code);
-  peer.on('open',()=>{
-    NET.mode='host';NET.code=code;NET.peer=peer;
-    S={phase:'lobby',players:[{name,kind:'human',cid:CID,online:true,char:freeChar([],store.get('augyut_char'))}],log:[]};
-    ui.screen='game';safeReplace('?room='+code);commit();toast('방이 열렸어요. 코드를 친구에게 알려주세요');
+// 끊기면 알아서 다시 붙는 WebSocket
+function openLink(url,h){
+  const L={ws:null,closed:false,tries:0,
+    send(o){if(L.ws&&L.ws.readyState===1){L.ws.send(typeof o==='string'?o:JSON.stringify(o));return true}return false},
+    close(){L.closed=true;clearInterval(L.ka);try{L.ws&&L.ws.close()}catch(e){}}};
+  const go=()=>{
+    let ws;try{ws=new WebSocket(url)}catch(e){h.onfail&&h.onfail();return}
+    L.ws=ws;
+    ws.onopen=()=>{L.tries=0;h.onopen&&h.onopen()};
+    ws.onmessage=e=>{if(e.data==='pong')return;let m;try{m=JSON.parse(e.data)}catch(x){return}h.onmsg(m)};
+    ws.onclose=e=>{
+      if(L.closed||L.ws!==ws)return;
+      const again=h.onclose?h.onclose(e):true;
+      if(again===false){L.close();return}
+      L.tries++;setTimeout(()=>{if(!L.closed)go()},Math.min(8000,400*2**L.tries));
+    };
+  };
+  L.ka=setInterval(()=>L.send('ping'),20000);
+  go();return L;
+}
+function hostSend(o){return NET.link?NET.link.send(o):false}
+function relayConn(cid){
+  let c=NET.conns.get(cid);
+  if(!c){c={cid,open:true,send(d){hostSend({to:cid,d})},close(){this.open=false;hostSend({kick:cid})}};NET.conns.set(cid,c)}
+  return c;
+}
+function hostRoom(name,tries){
+  tries=tries||0;if(tries>5){toast('방을 만들지 못했어요. 잠시 뒤 다시 해 주세요.');return}
+  const code=genCode();if(!tries)toast('방을 만드는 중…');
+  let ready=false;
+  const link=openLink(`${RELAY}/room/${code}?role=host&cid=${CID}`,{
+    onmsg(m){
+      if(m.t==='taken'){link.close();hostRoom(name,tries+1);return}
+      if(m.t==='welcome'){
+        if(!ready){
+          ready=true;NET.mode='host';NET.code=code;NET.link=link;NET.conns=new Map();NET.lost=false;
+          S={phase:'lobby',players:[{name,kind:'human',cid:CID,online:true,char:freeChar([],store.get('augyut_char'))}],log:[]};
+          ui.screen='game';safeReplace('?room='+code);commit();toast('방이 열렸어요. 코드를 친구에게 알려주세요');
+        }else{
+          NET.lost=false;toast('서버에 다시 연결했어요');
+          const here=new Set(m.clients||[]);here.forEach(relayConn);
+          if(S&&S.players){
+            if(S.phase==='lobby')S.players=S.players.filter(P=>P.kind!=='human'||P.cid===CID||here.has(P.cid));
+            else S.players.forEach((P,i)=>{if(P.kind==='human'&&P.cid!==CID&&!here.has(P.cid)&&P.online){P.online=false;NET.conns.delete(P.cid);log(S,i,`${P.name}의 연결이 끊겨 AI가 대신 둡니다`)}});
+          }
+          commit();
+        }
+        return;
+      }
+      if(m.t==='from'&&typeof m.cid==='string'){onHostData(relayConn(m.cid),m.d);return}
+      if(m.t==='left'){const c=NET.conns.get(m.cid);if(c)onHostClose(c)}
+    },
+    onclose(e){
+      if(e.code===4001)return false;
+      if(!ready){toast('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');return false}
+      if(NET.link===link&&!NET.lost){NET.lost=true;toast('서버와 연결이 끊겼어요. 다시 연결하는 중…');render()}
+      return true;
+    }
   });
-  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();hostRoom(name);return}toast('연결 오류: '+e.type)});
-  peer.on('connection',conn=>{
-    conn.lastSeen=Date.now();
-    conn.on('data',d=>{conn.lastSeen=Date.now();onHostData(conn,d)});
-    conn.on('close',()=>onHostClose(conn));conn.on('error',()=>onHostClose(conn));
-  });
-  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
-  clearInterval(NET.hb);
-  NET.hb=setInterval(()=>{
-    if(NET.mode!=='host')return;const now=Date.now();
-    for(const c of [...NET.conns.values()]){if(c.open)try{c.send({t:'ping'})}catch(e){}if(now-c.lastSeen>10000){onHostClose(c);try{c.close()}catch(e){}}}
-  },3000);
 }
 function onHostData(conn,d){
-  if(!d||typeof d!=='object')return;
+  if(!d||typeof d!=='object'||!S||!S.players)return;
   if(d.t==='hello'){
-    const cid=String(d.cid||'').slice(0,20),name=String(d.name||'플레이어').slice(0,12);
-    conn.cid=cid;let seat=S.players.findIndex(P=>P.cid===cid);
+    const cid=conn.cid,name=String(d.name||'플레이어').slice(0,12);
+    let seat=S.players.findIndex(P=>P.cid===cid);
     if(seat>=0){
-      const old=NET.conns.get(cid);if(old&&old!==conn)try{old.close()}catch(e){}
       S.players[seat].online=true;if(S.phase==='lobby')S.players[seat].name=name;
       if(S.phase!=='lobby')log(S,seat,`${S.players[seat].name}이(가) 다시 접속했어요`);
     }else if(S.phase==='lobby'&&S.players.length<4){
       S.players.push({name,kind:'human',cid,online:true,char:freeChar(S.players.map(P=>P.char),String(d.char||''))});
     }else{
       conn.send({t:'reject',reason:S.phase==='lobby'?'방이 가득 찼어요 (최대 4명)':'이미 게임이 진행 중이에요'});
-      setTimeout(()=>{try{conn.close()}catch(e){}},2500);return;
+      setTimeout(()=>{conn.close();NET.conns.delete(cid)},2500);return;
     }
-    NET.conns.set(cid,conn);commit();
+    conn.open=true;commit();
   }else if(d.t==='act'&&d.a&&typeof d.a==='object'){
-    const a=d.a,P=S.players&&S.players[a.actor];
+    const a=d.a,P=S.players[a.actor];
     if(!P||P.cid!==conn.cid||S.phase==='lobby')return;
-    const err=applyAction(S,a);if(err){try{conn.send({t:'err',msg:err})}catch(e){}return}
+    const err=applyAction(S,a);if(err){conn.send({t:'err',msg:err});return}
     commit();
   }else if(d.t==='char'){setLobbyChar(conn.cid,String(d.id||''))}
   else if(d.t==='emote'){
@@ -824,60 +861,59 @@ function onHostData(conn,d){
   }else if(d.t==='leave')onHostClose(conn);
 }
 function onHostClose(conn){
-  if(!conn.cid||NET.conns.get(conn.cid)!==conn)return;
+  if(!S||!S.players)return;
   NET.conns.delete(conn.cid);
   const i=S.players.findIndex(P=>P.cid===conn.cid);if(i<0)return;
   if(S.phase==='lobby')S.players.splice(i,1);
-  else{S.players[i].online=false;log(S,i,`${S.players[i].name}의 연결이 끊겨 AI가 대신 둡니다`)}
+  else if(S.players[i].online){S.players[i].online=false;log(S,i,`${S.players[i].name}의 연결이 끊겨 AI가 대신 둡니다`)}
   commit();
 }
 function joinRoom(code,name){
-  if(typeof Peer==='undefined'){toast('온라인 모듈을 불러오지 못했어요.');return}
-  code=code.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code.length!==4){toast('방 코드는 4글자예요');return}
   toast('방에 들어가는 중…');
-  const peer=new Peer();NET.peer=peer;NET.rejected=false;let opened=false;
-  const timer=setTimeout(()=>{if(!opened){toast('방에 연결하지 못했어요. 코드를 확인해 주세요.');try{peer.destroy()}catch(e){}}},15000);
-  peer.on('open',()=>{
-    const conn=peer.connect(PREFIX+code,{reliable:true});NET.hostConn=conn;
-    conn.on('open',()=>{opened=true;clearTimeout(timer);ui.sawAny=true;ui.sawThrow=true;ui.fxSeen=-1;NET.mode='client';NET.code=code;
-      conn.send({t:'hello',cid:CID,name,char:store.get('augyut_char')});ui.screen='game';safeReplace('?room='+code);render()});
-    conn.on('data',d=>{
-      if(!d)return;NET.lastHost=Date.now();
-      if(d.t==='state'){S=d.s;NET.lost=false;render()}
-      else if(d.t==='reject'){NET.rejected=true;leave();toast(d.reason)}
-      else if(d.t==='err')toast(d.msg);
-      else if(d.t==='emote')showEmote(d.seat,d.e);
-    });
-    conn.on('close',()=>{if(NET.mode==='client'&&!NET.rejected){toast('호스트와 연결이 끊어졌어요');NET.lost=true;render()}});
-    clearInterval(NET.hb);NET.lastHost=Date.now();
-    NET.hb=setInterval(()=>{
-      if(NET.mode!=='client'||NET.hostConn!==conn)return;
-      try{if(conn.open)conn.send({t:'ping'})}catch(e){}
-      if(Date.now()-NET.lastHost>12000&&!NET.lost){NET.lost=true;toast('호스트 응답이 없어요…');render()}
-    },3000);
+  NET.rejected=false;let joined=false;
+  const hello=()=>NET.hostConn.send({t:'hello',cid:CID,name,char:store.get('augyut_char')});
+  const link=openLink(`${RELAY}/room/${code}?role=client&cid=${CID}`,{
+    onmsg(m){
+      if(m.t==='nohost'){if(!joined)toast('그 코드의 방을 찾을 수 없어요');else if(!NET.lost){NET.lost=true;render()}return}
+      if(m.t==='joined'){
+        if(!joined){joined=true;ui.sawAny=true;ui.sawThrow=true;ui.fxSeen=-1;NET.mode='client';NET.code=code;NET.link=link;ui.screen='game';safeReplace('?room='+code)}
+        NET.lost=false;hello();render();return;
+      }
+      if(m.t==='hostgone'){NET.lost=true;toast('방장의 연결이 끊겼어요. 돌아오기를 기다리는 중…');render();return}
+      if(m.t==='hostback'){NET.lost=false;hello();render();return}
+      if(m.t==='state'){S=m.s;NET.lost=false;render()}
+      else if(m.t==='reject'){NET.rejected=true;link.close();leave();toast(m.reason)}
+      else if(m.t==='err')toast(m.msg);
+      else if(m.t==='emote')showEmote(m.seat,m.e);
+    },
+    onclose(e){
+      if(e.code===4004&&joined)return true;
+      if(e.code===4004||e.code===4002||NET.rejected){if(e.code===4002&&joined){leave();toast('방에서 나가게 됐어요')}return false}
+      if(!joined){toast('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');return false}
+      if(!NET.lost){NET.lost=true;toast('연결이 끊겼어요. 다시 연결하는 중…');render()}
+      return true;
+    }
   });
-  peer.on('error',e=>{clearTimeout(timer);toast(e.type==='peer-unavailable'?'그 코드의 방을 찾을 수 없어요':'연결 오류: '+e.type)});
+  NET.hostConn={get open(){return link.ws&&link.ws.readyState===1},send(d){return link.send(d)}};
 }
 function leave(){
-  try{if(NET.hostConn)NET.hostConn.send({t:'leave'})}catch(e){}
-  try{NET.peer&&NET.peer.destroy()}catch(e){}
-  clearInterval(NET.hb);stopGauge(true);
-  NET.mode='local';NET.peer=null;NET.conns=new Map();NET.hostConn=null;NET.code=null;NET.lost=false;
+  try{if(NET.mode==='client'&&NET.hostConn)NET.hostConn.send({t:'leave'})}catch(e){}
+  try{NET.link&&NET.link.close()}catch(e){}
+  stopGauge(true);
+  NET.mode='local';NET.link=null;NET.conns=new Map();NET.hostConn=null;NET.code=null;NET.lost=false;
   S=null;ui.screen='menu';ui.charPick=null;safeReplace(location.pathname);clearTimeout(aiTimer);render();
 }
-function broadcast(){
-  if(NET.mode!=='host')return;
-  for(const c of NET.conns.values()){try{if(c.open)c.send({t:'state',s:S})}catch(e){}}
-}
+function broadcast(){if(NET.mode==='host')hostSend({to:'*',d:{t:'state',s:S}})}
 const EMOTES=['👍','😆','😱','🔥','🙏'];
 function relayEmote(seat,e){
   showEmote(seat,e);
-  if(NET.mode==='host')for(const c of NET.conns.values()){try{if(c.open)c.send({t:'emote',seat,e})}catch(x){}}
+  if(NET.mode==='host')hostSend({to:'*',d:{t:'emote',seat,e}});
 }
 function sendEmote(e){
   if(!S||!S.players)return;
-  if(NET.mode==='client'){try{NET.hostConn.send({t:'emote',e})}catch(x){}return}
+  if(NET.mode==='client'){NET.hostConn&&NET.hostConn.send({t:'emote',e});return}
   const seat=NET.mode==='host'?S.players.findIndex(P=>P.cid===CID):S.turn;
   if(seat>=0)relayEmote(seat,e);
 }

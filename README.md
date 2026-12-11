@@ -9,6 +9,7 @@
   - 빈 자리는 방장이 AI로 채울 수 있습니다.
   - 게임 중에 연결이 끊긴 플레이어는 AI가 대신 두고, 같은 브라우저로 다시 들어오면 자리를 되찾습니다.
   - 반응(이모트)을 주고받을 수 있습니다.
+  - 모든 메시지는 Cloudflare 중계 서버(`server/`)를 거치므로, 서로 다른 네트워크(와이파이·LTE·회사망)에서도 연결됩니다. 잠깐 끊겨도 자동으로 다시 붙습니다.
   - 브라우저끼리 P2P(WebRTC, PeerJS)로 연결되며 별도 서버는 없습니다.
 - **한 기기에서 하기**: 화면 하나로 2~4명이 돌아가며 둡니다. 자리마다 사람·AI·비움을 고를 수 있습니다.
 
@@ -34,4 +35,5 @@
 | 전설 | 운명 조작 · 황금 윷가락 · 선발대 · 폭주 |
 
 ## 개발
-`index.html` 하나와 `assets/furry/` 그림으로 되어 있고, 빌드 과정은 없습니다. main에 푸시하면 GitHub Actions가 Pages로 배포합니다. `?fast=1`을 붙이면 애니메이션 없이 AI가 빠르게 둡니다(테스트용).
+- 온라인 중계 서버: `server/` (Cloudflare Worker + Durable Object). 방 코드마다 Durable Object 하나가 WebSocket 허브가 되고, 게임 규칙은 방장 브라우저가 처리합니다. 배포는 `cd server && npm install && npx wrangler deploy` (환경 변수 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` 필요).
+- `index.html` 하나와 `assets/furry/` 그림으로 되어 있고, 빌드 과정은 없습니다. main에 푸시하면 GitHub Actions가 Pages로 배포합니다. `?fast=1`을 붙이면 애니메이션 없이 AI가 빠르게 둡니다(테스트용).
