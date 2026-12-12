@@ -1,3 +1,4 @@
 [
-  {"id": "yut", "path": "yut/", "title": "증강 윷놀이", "desc": "퍼리 친구들과 증강을 골라 판을 뒤집는 2~4인 윷놀이", "players": "2~4", "online": true}
+  {"id": "yut", "path": "yut/", "title": "증강 윷놀이", "desc": "퍼리 친구들과 증강을 골라 판을 뒤집는 2~4인 윷놀이", "players": "2~4", "online": true},
+  {"id": "curl", "path": "curl/", "title": "털뭉치 컬링", "desc": "퍼리 얼굴 털뭉치를 튕겨 과녁 한가운데를 차지하는 1~4인 물리 컬링", "players": "1~4", "online": false, "chars": ["ghost", "hipsel", "willow"], "color": "#a8453a", "new": true}
 ]
