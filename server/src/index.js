@@ -1,12 +1,25 @@
-// 증강 윷놀이 온라인 중계 서버 (Cloudflare Worker + Durable Object)
-// 방 코드마다 Durable Object 하나가 WebSocket 허브가 된다.
+// JOONG 미니게임 온라인 중계 서버 (Cloudflare Worker + Durable Object)
+// 방마다 Durable Object 하나가 WebSocket 허브가 된다. 프로토콜 문서는 server/README.md 참고.
+//   /room/<CODE>         : 증강 윷놀이가 쓰던 옛 경로 (= /room/yut/<CODE>)
+//   /room/<game>/<CODE>  : 게임마다 방 이름이 겹치지 않는 경로
 // 게임 규칙은 방장 브라우저가 처리하고, 서버는 메시지만 전달한다.
 //   방장  → 서버: {to:'*'|cid, d}  (전체 또는 한 명에게), {kick:cid}
 //   손님  → 서버: 아무 JSON       → 방장에게 {t:'from', cid, d}
 //   서버  → 방장: {t:'welcome', clients}, {t:'left', cid}, {t:'taken'}
 //   서버  → 손님: {t:'joined'}, {t:'nohost'}, {t:'hostgone'}, {t:'hostback'}
 
-const ROOM_RE = /^\/room\/([A-Z0-9]{4,8})$/;
+const LEGACY_RE = /^\/room\/([A-Z0-9]{4,8})$/;
+const GAME_RE = /^\/room\/([a-z0-9][a-z0-9-]{0,23})\/([A-Z0-9]{4,12})$/;
+const LEGACY_GAME = 'yut'; // 옛 경로 /room/<CODE> 는 이 게임의 방이다
+
+// 경로 → Durable Object 이름. 윷놀이는 옛 이름(코드 그대로)을 유지해 기존 방과 섞이지 않게 한다.
+function roomName(pathname) {
+  let m = pathname.match(LEGACY_RE);
+  if (m) return m[1];
+  m = pathname.match(GAME_RE);
+  if (!m) return null;
+  return m[1] === LEGACY_GAME ? m[2] : m[1] + ':' + m[2];
+}
 const CID_RE = /^[a-z0-9]{4,24}$/i;
 const MAX_MSG = 256 * 1024;
 
@@ -26,11 +39,11 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/health') return new Response('ok');
-    const m = url.pathname.match(ROOM_RE);
-    if (!m) return new Response('augyut relay', { status: 404 });
+    const name = roomName(url.pathname);
+    if (!name) return new Response('joong relay', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     if (!originAllowed(req, env)) return new Response('origin not allowed', { status: 403 });
-    const stub = env.ROOMS.get(env.ROOMS.idFromName(m[1]));
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(name));
     return stub.fetch(req);
   }
 };

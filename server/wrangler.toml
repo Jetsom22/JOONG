@@ -14,3 +14,4 @@ new_sqlite_classes = ["Room"]
 [vars]
 # 쉼표로 구분. "null"은 로컬 파일(file://)에서 열었을 때의 Origin
 ALLOWED_ORIGINS = "https://jetsom22.github.io,null"
+# localhost / 127.0.0.1 은 포트와 상관없이 코드에서 허용한다

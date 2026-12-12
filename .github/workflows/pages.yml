@@ -25,9 +25,18 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Prepare site
         run: |
+          # 서버 코드와 설정, 숨김 파일만 빼고 루트의 모든 것을 배포한다.
+          # 새 게임 폴더를 만들어도 이 파일은 고칠 필요가 없다.
           mkdir -p _site
-          cp -r index.html games.json README.md assets yut _site/
+          for f in *; do
+            case "$f" in
+              _site|server|node_modules|package.json|package-lock.json) continue ;;
+            esac
+            cp -r "$f" _site/
+          done
+          find _site \( -name node_modules -o -name .wrangler -o -name .DS_Store \) -prune -exec rm -rf {} +
           touch _site/.nojekyll
+          echo "배포할 파일:"; (cd _site && find . -maxdepth 2 | sort)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
