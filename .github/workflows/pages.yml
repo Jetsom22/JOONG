@@ -26,7 +26,7 @@ jobs:
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp -r index.html README.md assets _site/
+          cp -r index.html games.json README.md assets yut _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
