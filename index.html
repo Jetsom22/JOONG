@@ -5,9 +5,260 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>JOONG 미니게임</title>
 <script>
-  // 임시: 허브가 생기기 전까지 증강 윷놀이로 보낸다. 옛 초대 링크(?room=코드)도 그대로 넘긴다.
-  location.replace('yut/' + location.search + location.hash);
+// 초대 링크 넘기기 (화면을 그리기 전에 바로 처리)
+//   ?room=CODE            → yut/?room=CODE   (옛 윷놀이 초대 링크 유지)
+//   ?game=<id>&room=CODE  → <해당 게임 경로>?room=CODE
+(function(){
+  var q = new URLSearchParams(location.search);
+  var game = q.get('game');
+  if (!game && !q.has('room')) return;
+  window.__redirecting = true;
+  document.documentElement.style.visibility = 'hidden';
+  q.delete('game');
+  var rest = q.toString();
+  var tail = (rest ? '?' + rest : '') + location.hash;
+  if (!game || game === 'yut') { location.replace('yut/' + tail); return; }
+  var safe = /^[a-z0-9][a-z0-9_-]{0,31}$/i.test(game);
+  var fallback = function(){ location.replace(safe ? game + '/' + tail : './'); };
+  fetch('games.json', {cache: 'no-cache'}).then(function(r){ return r.json(); }).then(function(list){
+    var g = (list || []).find(function(x){ return x && x.id === game; });
+    if (g && typeof g.path === 'string' && /^[a-z0-9_\-\/]+$/i.test(g.path)) location.replace(g.path + tail);
+    else fallback();
+  }).catch(fallback);
+})();
 </script>
+<meta name="description" content="퍼리 친구들과 함께하는 JOONG 미니게임 모음. 방 코드 하나로 친구와 바로 온라인 플레이.">
+<link rel="icon" href="assets/furry/face/rito.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --felt:#183c35;--felt2:#0e2622;
+  --card:#fffdf8;--card2:#f6f1e7;--line:#e8e0d1;
+  --ink:#1c2220;--ink2:#56605b;--muted:#8b938e;
+  --accent:#ff6a4d;--accent2:#e8502f;--gold:#f3b93a;--cream:#f5efe2;
+  --r:22px;
+  --shadow:0 1px 0 rgba(0,0,0,.04),0 14px 36px rgba(4,20,16,.32);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+html{background:var(--felt2)}
+body{
+  font:15px/1.5 'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  color:var(--ink);min-height:100vh;overflow-x:clip;
+  background:radial-gradient(1100px 760px at 28% 12%,#245548 0%,var(--felt) 48%,var(--felt2) 100%) no-repeat var(--felt2);
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+@media (max-width:560px){.wrap{padding:0 16px}}
+
+/* top */
+.top{display:flex;align-items:center;gap:12px;padding:16px 0;color:var(--cream)}
+.logo{font-family:'Jua';font-size:26px;letter-spacing:.5px;display:flex;align-items:center;gap:10px;text-decoration:none;white-space:nowrap}
+.logo b{color:var(--gold);font-weight:400}
+.logo .mark{width:36px;height:36px;border-radius:12px;background:var(--cream);display:grid;place-items:center;overflow:hidden;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+.logo .mark img{width:100%;height:100%;object-fit:cover}
+.spacer{flex:1}
+.pill{font-size:13px;color:#cfe0d8;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 14px;white-space:nowrap;font-weight:600}
+
+/* hero */
+.hero{position:relative;display:grid;grid-template-columns:1.1fr 1fr;align-items:end;gap:10px;margin-top:10px;
+  background:var(--card);border-radius:28px;box-shadow:var(--shadow);overflow:hidden;min-height:340px}
+.hero::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(420px 260px at 82% 92%,rgba(243,185,58,.28),transparent 70%),radial-gradient(360px 240px at 64% 10%,rgba(255,106,77,.14),transparent 70%)}
+.heroText{position:relative;padding:40px 0 40px 44px;align-self:center}
+.eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:var(--accent2);background:#fff0ea;border-radius:999px;padding:4px 12px}
+.eyebrow i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(255,106,77,.25)}
+h1{font-family:'Jua';font-weight:400;font-size:58px;line-height:1.02;margin:14px 0 10px;letter-spacing:-.5px}
+h1 b{color:var(--accent2);font-weight:400}
+.heroSub{color:var(--ink2);margin:0 0 22px;font-size:16px;max-width:30em}
+.join{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.join input{font:inherit;font-family:'Jua';font-size:20px;letter-spacing:5px;text-transform:uppercase;text-align:center;width:150px;
+  padding:9px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;outline:none}
+.join input:focus{border-color:var(--ink)}
+.join input::placeholder{letter-spacing:1px;font-family:'Pretendard Variable',Pretendard,sans-serif;font-size:14px;color:var(--muted)}
+.join select{font:inherit;font-size:14px;font-weight:700;padding:11px 10px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.btn{font:inherit;font-weight:800;font-size:15px;border:0;border-radius:14px;padding:12px 18px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn.dark{background:var(--ink);color:#fff}
+.btn.dark:hover{background:#2c3532}
+.joinHint{font-size:12.5px;color:var(--muted);margin-top:8px;min-height:18px}
+.joinHint.err{color:var(--accent2);font-weight:700}
+.heroArt{position:relative;height:340px}
+.heroArt img{position:absolute;bottom:-4px;object-fit:contain;filter:drop-shadow(0 12px 16px rgba(0,0,0,.2));transform-origin:50% 100%;animation:bob 4.8s ease-in-out infinite}
+.heroArt img:nth-child(2){animation-delay:-1.6s}.heroArt img:nth-child(3){animation-delay:-3.2s}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-1deg)}}
+@media (prefers-reduced-motion:reduce){.heroArt img{animation:none}}
+@media (max-width:760px){
+  .hero{grid-template-columns:1fr;min-height:0}
+  .heroArt{order:-1;height:210px}
+  .heroText{padding:4px 22px 26px}
+  h1{font-size:42px;margin-top:12px}
+  .heroSub{font-size:15px}
+}
+
+/* section */
+.secHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;color:var(--cream);margin:40px 0 14px}
+.secHead h2{font-family:'Jua';font-weight:400;font-size:28px;margin:0;white-space:nowrap}
+.secHead span{color:#a9c2b8;font-size:14px}
+
+/* game cards */
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+@media (max-width:560px){.games{grid-template-columns:1fr}}
+.game{position:relative;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;text-decoration:none;color:inherit;
+  transition:transform .18s cubic-bezier(.3,.8,.3,1),box-shadow .18s}
+.game:hover,.game:focus-visible{transform:translateY(-5px);box-shadow:0 1px 0 rgba(0,0,0,.04),0 22px 44px rgba(4,20,16,.42);outline:none}
+.game:focus-visible{box-shadow:0 0 0 3px var(--gold),var(--shadow)}
+.gArt{position:relative;height:170px;background:var(--g,#2f6a5a);overflow:hidden}
+.gArt::before{content:'';position:absolute;inset:0;background:radial-gradient(240px 160px at 50% 110%,rgba(255,255,255,.35),transparent 70%),repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 10px,transparent 10px 20px)}
+.gArt img{position:absolute;bottom:-6px;height:94%;object-fit:contain;filter:drop-shadow(0 8px 10px rgba(0,0,0,.25));transition:transform .25s}
+.gArt img.c0{left:50%;transform:translateX(-50%);z-index:2}
+.gArt img.c1{left:6%;height:74%}
+.gArt img.c2{right:6%;height:80%}
+.game:hover .gArt img.c0{transform:translateX(-50%) translateY(-4px) scale(1.03)}
+.gArt img.face{height:56%;bottom:16%;border-radius:50%;border:4px solid rgba(255,255,255,.9);background:var(--cream)}
+.gArt img.c1.face,.gArt img.c2.face{height:44%}
+.gArt .emoji{position:absolute;inset:0;display:grid;place-items:center;font-size:72px}
+.badges{position:absolute;top:12px;left:12px;display:flex;gap:6px;z-index:3}
+.badge{font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.92);color:var(--ink)}
+.badge.on{background:var(--ink);color:#fff;display:inline-flex;align-items:center;gap:5px}
+.badge.on i{width:6px;height:6px;border-radius:50%;background:#5be28f}
+.badge.new{background:var(--gold);color:#3b2a00}
+.gBody{padding:16px 18px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
+.gTitle{font-family:'Jua';font-size:25px;line-height:1.15}
+.gDesc{color:var(--ink2);font-size:14px;flex:1}
+.gFoot{display:flex;align-items:center;gap:8px;margin-top:8px}
+.gMeta{font-size:12.5px;color:var(--muted);font-weight:700}
+.play{margin-left:auto;font-family:'Jua';font-size:17px;color:#fff;background:linear-gradient(180deg,#ff7c5f,var(--accent2));border-radius:12px;padding:7px 16px;box-shadow:0 4px 0 #b8391d}
+.game.soon{pointer-events:none}
+.game.soon .gArt{filter:grayscale(.6)}
+.game.soon .play{background:var(--card2);color:var(--muted);box-shadow:none}
+.empty{grid-column:1/-1;color:#cfe0d8;text-align:center;padding:30px;border:2px dashed rgba(255,255,255,.18);border-radius:var(--r)}
+
+/* friends */
+.friends{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 14px;scrollbar-width:none;scroll-snap-type:x proximity}
+.friends::-webkit-scrollbar{display:none}
+.friend{flex:none;width:86px;text-align:center;color:var(--cream);font-size:12.5px;font-weight:700;scroll-snap-align:start}
+.friend img{width:70px;height:70px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 6px;background:var(--cream);border:3px solid rgba(255,255,255,.85);box-shadow:0 6px 14px rgba(0,0,0,.25);transition:transform .2s}
+.friend:hover img{transform:translateY(-4px) rotate(-4deg)}
+
+footer{color:#8fb0a3;font-size:12.5px;text-align:center;padding:40px 0 30px}
+footer a{color:#cfe0d8}
+</style>
 </head>
-<body><a href="yut/">증강 윷놀이로 가기</a></body>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="./"><span class="mark"><img src="assets/furry/face/rito.webp" alt=""></span>JOONG <b>미니게임</b></a>
+    <span class="spacer"></span>
+    <span class="pill" id="count">퍼리 친구들의 놀이터</span>
+  </header>
+
+  <section class="hero">
+    <div class="heroText">
+      <span class="eyebrow"><i></i>방 코드 하나면 어디서든 함께</span>
+      <h1>털복숭이 친구들과<br><b>한 판</b> 할래요?</h1>
+      <p class="heroSub">설치도 가입도 없이, 링크 하나로 친구를 불러 바로 노는 작은 게임들을 모았어요. 폰이든 PC든 상관없어요.</p>
+      <form class="join" id="join" autocomplete="off">
+        <input id="code" maxlength="8" placeholder="방 코드" aria-label="방 코드" inputmode="latin" spellcheck="false">
+        <select id="joinGame" aria-label="게임" hidden></select>
+        <button class="btn dark" type="submit">들어가기 →</button>
+      </form>
+      <div class="joinHint" id="joinHint">친구에게 받은 방 코드를 넣으면 바로 그 방으로 가요.</div>
+    </div>
+    <div class="heroArt" aria-hidden="true">
+      <img src="assets/furry/full/doris.webp" alt="" style="left:2%;height:66%">
+      <img src="assets/furry/full/rito.webp" alt="" style="right:-4%;height:88%">
+      <img src="assets/furry/full/hanato.webp" alt="" style="left:26%;height:100%;z-index:1">
+    </div>
+  </section>
+
+  <div class="secHead"><h2>게임 고르기</h2><span id="gameCount"></span></div>
+  <div class="games" id="games">
+    <a class="game" href="yut/"><div class="gArt" style="--g:#7a5230"></div><div class="gBody"><div class="gTitle">증강 윷놀이</div><div class="gDesc">퍼리 친구들과 증강을 골라 판을 뒤집는 2~4인 윷놀이</div></div></a>
+  </div>
+
+  <div class="secHead"><h2>함께하는 친구들</h2><span>15명의 퍼리 친구가 게임마다 놀러 와요</span></div>
+  <div class="friends" id="friends"></div>
+
+  <footer>JOONG 미니게임 · 캐릭터 그림은 FurryUp 프로토타입에서 가져왔어요 · <a href="https://github.com/Jetsom22/JOONG">GitHub</a></footer>
+</div>
+
+<script>
+const FRIENDS = [
+  ['hanato','하나토'],['rito','리토'],['ryuto','류토'],['sato','사토'],['oto','오토'],['santo','산토'],
+  ['doris','코스모 도리스'],['hipsel','히프셀'],['ghost','유령 꼬마'],['willow','버드나무 난쟁이'],
+  ['shaman','사슴 샤먼'],['spider','거미 골렘'],['knot','옹이 거인'],['thistle','시슬라'],['ivy','아이비른']
+];
+const HAS_FULL = new Set(['doris','ghost','hanato','hipsel','ivy','knot','rito','shaman','spider','thistle','willow']);
+const ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
+const PATH_RE = /^[a-z0-9_\-\/]+$/i;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const artUrl = id => HAS_FULL.has(id) ? `assets/furry/full/${id}.webp` : `assets/furry/face/${id}.webp`;
+
+document.getElementById('friends').innerHTML = FRIENDS.map(([id, nm]) =>
+  `<div class="friend"><img src="assets/furry/face/${id}.webp" alt="" loading="lazy">${esc(nm)}</div>`).join('');
+
+const DEFAULT_ART = { yut: { chars: ['hanato','rito','doris'], color: '#7a5230' } };
+const PALETTE = ['#7a5230','#2f6a8a','#6a4c93','#a8453a','#3c7a4f','#8a6a1f'];
+let GAMES = [];
+
+function cardHtml(g, i){
+  const d = DEFAULT_ART[g.id] || {};
+  const chars = (Array.isArray(g.chars) ? g.chars : d.chars || [FRIENDS[(i * 4 + 1) % FRIENDS.length][0]])
+    .filter(c => FRIENDS.some(f => f[0] === c)).slice(0, 3);
+  const color = /^#[0-9a-f]{3,8}$/i.test(g.color || '') ? g.color : (d.color || PALETTE[i % PALETTE.length]);
+  const soon = g.soon === true;
+  const art = g.emoji ? `<div class="emoji">${esc(g.emoji)}</div>` :
+    chars.map((c, k) => `<img class="c${k}${HAS_FULL.has(c) ? '' : ' face'}" src="${artUrl(c)}" alt="" loading="lazy">`).join('');
+  const badges = [
+    g.online ? '<span class="badge on"><i></i>온라인</span>' : '',
+    g.new ? '<span class="badge new">NEW</span>' : '',
+  ].join('');
+  const meta = soon ? [] : [g.players ? `${esc(g.players)}인` : '', g.online ? '방 코드로 초대' : '한 기기'].filter(Boolean).join(' · ');
+  return `<a class="game${soon ? ' soon' : ''}" href="${esc(g.path)}" ${soon ? 'aria-disabled="true" tabindex="-1"' : ''}>
+    <div class="gArt" style="--g:${color}"><div class="badges">${badges}</div>${art}</div>
+    <div class="gBody">
+      <div class="gTitle">${esc(g.title || g.id)}</div>
+      <div class="gDesc">${esc(g.desc || '')}</div>
+      <div class="gFoot"><span class="gMeta">${meta}</span><span class="play">${soon ? '준비 중' : '플레이'}</span></div>
+    </div></a>`;
+}
+
+function render(){
+  const box = document.getElementById('games');
+  box.innerHTML = GAMES.length ? GAMES.map(cardHtml).join('') : '<div class="empty">아직 등록된 게임이 없어요.</div>';
+  const playable = GAMES.filter(g => !g.soon).length;
+  document.getElementById('gameCount').textContent = playable ? `지금 ${playable}개 플레이 가능` : '';
+  document.getElementById('count').textContent = `게임 ${playable}개 · 친구 ${FRIENDS.length}명`;
+  const online = GAMES.filter(g => g.online && !g.soon);
+  const sel = document.getElementById('joinGame');
+  sel.innerHTML = online.map(g => `<option value="${esc(g.id)}">${esc(g.title || g.id)}</option>`).join('');
+  sel.hidden = online.length < 2;
+}
+
+if (!window.__redirecting) {
+  fetch('games.json', {cache: 'no-cache'}).then(r => r.json()).then(list => {
+    GAMES = (Array.isArray(list) ? list : []).filter(g => g && ID_RE.test(g.id || '') && PATH_RE.test(g.path || '') && !g.hidden);
+    render();
+  }).catch(() => {
+    GAMES = [{id:'yut', path:'yut/', title:'증강 윷놀이', desc:'퍼리 친구들과 증강을 골라 판을 뒤집는 2~4인 윷놀이', players:'2~4', online:true}];
+    render();
+  });
+}
+
+document.getElementById('join').addEventListener('submit', e => {
+  e.preventDefault();
+  const code = document.getElementById('code').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hint = document.getElementById('joinHint');
+  if (code.length < 4) { hint.textContent = '방 코드는 4글자 이상이에요.'; hint.className = 'joinHint err'; return; }
+  const sel = document.getElementById('joinGame');
+  const id = sel.hidden ? (GAMES.find(g => g.online) || {id: 'yut'}).id : sel.value;
+  const g = GAMES.find(x => x.id === id);
+  location.href = (g ? g.path : 'yut/') + '?room=' + encodeURIComponent(code);
+});
+</script>
+</body>
 </html>
