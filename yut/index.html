@@ -328,9 +328,8 @@ const isC=(P,id)=>!!P&&P.char===id;
 
 const NAMES={'-1':'빽도',1:'도',2:'개',3:'걸',4:'윷',5:'모'};
 const PIECES=4;
-const AUG_ROUNDS={1:0,3:1,5:2};
 const TIER_NAME=['일반','희귀','전설'];
-const TIER_W=[[70,25,5],[30,55,15],[10,45,45]];
+const TIER_W=[[70,25,5],[30,55,15],[10,45,45],[5,35,60]];
 const BASE_W={'-1':5,1:15,2:33,3:27,4:13,5:7};
 const LUCKY_W={'-1':4,1:12,2:27,3:25,4:20,5:12};
 const FOCUS_W={'-1':0,1:10,2:30,3:32,4:18,5:10};
@@ -374,47 +373,95 @@ const AUG={
 /* =====================================================================
    판 좌표 · 이동 규칙
    ===================================================================== */
-const POS={};
-(function(){
-  const C0=[540,540],C5=[540,60],C10=[60,60],C15=[60,540],CEN=[300,300];
-  const L=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-  POS[0]=C0;for(let i=1;i<5;i++)POS[i]=L(C0,C5,i/5);POS[5]=C5;
-  for(let i=6;i<10;i++)POS[i]=L(C5,C10,(i-5)/5);POS[10]=C10;
-  for(let i=11;i<15;i++)POS[i]=L(C10,C15,(i-10)/5);POS[15]=C15;
-  for(let i=16;i<20;i++)POS[i]=L(C15,C0,(i-15)/5);
-  POS[20]=L(C5,CEN,1/3);POS[21]=L(C5,CEN,2/3);POS[22]=CEN;POS[23]=L(CEN,C15,1/3);POS[24]=L(CEN,C15,2/3);
-  POS[25]=L(C10,CEN,1/3);POS[26]=L(C10,CEN,2/3);POS[27]=L(CEN,C0,1/3);POS[28]=L(CEN,C0,2/3);
-})();
-const SPECIAL_NODES=[0,5,10,15,22];
-const ADJ={};
-(function(){const E=[];for(let i=0;i<19;i++)E.push([i,i+1]);E.push([19,0]);
-  [[5,20],[20,21],[21,22],[22,23],[23,24],[24,15],[10,25],[25,26],[26,22],[22,27],[27,28],[28,0]].forEach(e=>E.push(e));
-  E.forEach(([a,b])=>{(ADJ[a]=ADJ[a]||[]).push(b);(ADJ[b]=ADJ[b]||[]).push(a)});})();
-function stepForward(node,first,prev){
-  if(node===-1)return 1;
-  if(node===0)return 'F';
-  if(first){if(node===5)return 20;if(node===10)return 25;if(node===22)return 27;}
-  if(node>=1&&node<=18)return node+1;
-  if(node===19)return 'F';
-  if(node===20)return 21;if(node===21)return 22;
-  if(node===22)return prev===26?27:23;
-  if(node===23)return 24;if(node===24)return 15;
-  if(node===25)return 26;if(node===26)return 22;
-  if(node===27)return 28;if(node===28)return 'F';
-  return 'F';
+/* 판은 정의를 갈아 끼운다: 기본 판(29칸) · 메가 판(73칸, 한 변 2배 = 면적 4배) */
+const BOARDS={};
+function defineBoard(d){
+  d.adj={};d.edges.forEach(([a,b])=>{(d.adj[a]=d.adj[a]||[]).push(b);(d.adj[b]=d.adj[b]||[]).push(a)});
+  d.nodes=Object.keys(d.pos).map(Number).sort((a,b)=>a-b);
+  d.laneSet=new Set(d.lanes);
+  BOARDS[d.id]=d;
 }
+(function(){ // 기본 판
+  const P={},C0=[540,540],C5=[540,60],C10=[60,60],C15=[60,540],CEN=[300,300];
+  const L=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  P[0]=C0;for(let i=1;i<5;i++)P[i]=L(C0,C5,i/5);P[5]=C5;
+  for(let i=6;i<10;i++)P[i]=L(C5,C10,(i-5)/5);P[10]=C10;
+  for(let i=11;i<15;i++)P[i]=L(C10,C15,(i-10)/5);P[15]=C15;
+  for(let i=16;i<20;i++)P[i]=L(C15,C0,(i-15)/5);
+  P[20]=L(C5,CEN,1/3);P[21]=L(C5,CEN,2/3);P[22]=CEN;P[23]=L(CEN,C15,1/3);P[24]=L(CEN,C15,2/3);
+  P[25]=L(C10,CEN,1/3);P[26]=L(C10,CEN,2/3);P[27]=L(CEN,C0,1/3);P[28]=L(CEN,C0,2/3);
+  const E=[];for(let i=0;i<19;i++)E.push([i,i+1]);E.push([19,0]);
+  [[5,20],[20,21],[21,22],[22,23],[23,24],[24,15],[10,25],[25,26],[26,22],[22,27],[27,28],[28,0]].forEach(e=>E.push(e));
+  defineBoard({id:'std',name:'기본 판',pos:P,edges:E,center:22,full:22,r:13,R:24,
+    special:[0,5,10,15,22],shortcuts:[5,10,22],lanes:[20,21,22,23,24,25,26,27,28],
+    lines:[[...Array(20).keys(),0],[5,20,21,22,23,24,15],[10,25,26,22,27,28,0]],
+    labels:[[0,'출발'],[22,'방'],[5,'뒷모'],[10,'찌모'],[15,'날밭']],
+    augRounds:{1:0,3:1,5:2},tiles:['star','star','warp','gift','gift'],vanguard:5,
+    next(node,first,prev){
+      if(node===-1)return 1;
+      if(node===0)return 'F';
+      if(first){if(node===5)return 20;if(node===10)return 25;if(node===22)return 27;}
+      if(node>=1&&node<=18)return node+1;
+      if(node===19)return 'F';
+      if(node===20)return 21;if(node===21)return 22;
+      if(node===22)return prev===26?27:23;
+      if(node===23)return 24;if(node===24)return 15;
+      if(node===25)return 26;if(node===26)return 22;
+      if(node===27)return 28;if(node===28)return 'F';
+      return 'F';
+    }});
+})();
+(function(){ // 메가 판: 바깥 40칸 + 대각선 2줄 + 위·왼쪽 샛길 (지름길 비율은 기본 판과 비슷하게)
+  const P={},g=(x,y)=>[60+x*48,60+y*48];
+  P[0]=g(10,10);
+  for(let i=1;i<=10;i++)P[i]=g(10,10-i);
+  for(let i=11;i<=20;i++)P[i]=g(20-i,0);
+  for(let i=21;i<=30;i++)P[i]=g(0,i-20);
+  for(let i=31;i<=39;i++)P[i]=g(i-30,10);
+  P[44]=g(5,5);
+  for(let k=0;k<4;k++){
+    P[45+k]=g(4-k,5);                       // 왼쪽 샛길(25) → 방  (48→45)
+    P[49+k]=g(5,1+k);                       // 위쪽 샛길(15) → 방  (49→52)
+    P[57+k]=g(9-k,1+k);P[61+k]=g(4-k,6+k);  // 대각선: 뒷모 → 방 → 날밭
+    P[65+k]=g(1+k,1+k);P[69+k]=g(6+k,6+k);  // 대각선: 찌모 → 방 → 출발
+  }
+  const seq=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+  const H=[25,48,47,46,45,44],V=[15,49,50,51,52,44],
+        A=[10,...seq(57,60),44,...seq(61,64),30],B=[20,...seq(65,68),44,...seq(69,72),0];
+  const E=[];for(let i=0;i<39;i++)E.push([i,i+1]);E.push([39,0]);
+  [H,V,A,B].forEach(l=>{for(let i=0;i<l.length-1;i++)E.push([l[i],l[i+1]])});
+  const NX={};[H,V,A,B].forEach(l=>{for(let i=1;i<l.length-1;i++)if(l[i]!==44)NX[l[i]]=l[i+1]});
+  defineBoard({id:'mega',name:'메가 판',pos:P,edges:E,center:44,full:42,r:10,R:19,
+    special:[0,10,15,20,25,30,44],shortcuts:[10,15,20,25,44],lanes:[44,...seq(45,52),...seq(57,72)],
+    lines:[[...Array(40).keys(),0],H,V,A,B],
+    labels:[[0,'출발'],[44,'방'],[10,'뒷모'],[20,'찌모'],[30,'날밭'],[15,'샛길'],[25,'샛길']],
+    augRounds:{1:0,3:1,6:2,9:3},tiles:['star','star','star','warp','warp','gift','gift','gift','gift'],vanguard:10,
+    next(node,first,prev){
+      if(node===-1)return 1;
+      if(node===0)return 'F';
+      if(first){if(node===10)return 57;if(node===15)return 49;if(node===20)return 65;if(node===25)return 48;if(node===44)return 69;}
+      if(node>=1&&node<=38)return node+1;
+      if(node===39)return 'F';
+      if(node===44)return prev===60?61:69;   // 뒷모 대각선으로 지나가면 직진, 나머지는 출발점 쪽으로
+      if(node===72)return 'F';
+      return NX[node]!=null?NX[node]:'F';
+    }});
+})();
+let BD=BOARDS.std,POS=BD.pos,SPECIAL_NODES=BD.special,ADJ=BD.adj;
+function setBoard(id){BD=BOARDS[id]||BOARDS.std;POS=BD.pos;SPECIAL_NODES=BD.special;ADJ=BD.adj}
+function stepForward(node,first,prev){return BD.next(node,first,prev)}
 function walk(from,trail,steps,pf){
   let cur=from;const t=from<0?[]:trail.slice();const path=[];
   let prev=t.length>=2?t[t.length-2]:null;
   for(let i=0;i<steps;i++){
-    const nx=stepForward(cur,i===0||(pf&&(cur===5||cur===10||cur===22)),prev);
+    const nx=stepForward(cur,i===0||(pf&&BD.shortcuts.includes(cur)),prev);
     if(nx==='F')return{dest:-2,trail:[],path,finish:true};
     path.push(nx);t.push(nx);prev=cur;cur=nx;
   }
   return{dest:cur,trail:t,path,finish:false};
 }
 function backTrail(trail){return trail.length>=2?trail.slice(0,-1):[0]}
-function remaining(node,trail){if(node===-2)return 0;return walk(node,node<0?[]:trail,60).path.length+1}
+function remaining(node,trail){if(node===-2)return 0;return walk(node,node<0?[]:trail,200).path.length+1}
 
 /* =====================================================================
    게임 상태 · 규칙
@@ -436,31 +483,32 @@ function assignChars(list){const taken=[];list.forEach(x=>{x.char=freeChar(taken
 function emptyNodes(s){
   const busy=new Set();s.players.forEach(P=>P.pieces.forEach(pc=>{if(pc.pos>=0)busy.add(pc.pos)}));
   (s.traps||[]).forEach(t=>busy.add(t.node));(s.tiles||[]).forEach(t=>busy.add(t.node));
-  const out=[];for(let n=1;n<=28;n++)if(!SPECIAL_NODES.includes(n)&&!busy.has(n))out.push(n);return out;
+  return BD.nodes.filter(n=>n>=1&&!SPECIAL_NODES.includes(n)&&!busy.has(n));
 }
-function newGame(seats){
+function newGame(seats,board){
+  setBoard(board);
   const s={
-    phase:'augment',round:1,turn:0,first:0,turnKey:0,
+    board:BD.id,phase:'augment',round:1,turn:0,first:0,turnKey:0,
     players:assignChars(seats.map(x=>Object.assign({},x))).map(x=>({name:x.name,kind:x.kind,cid:x.cid||null,online:x.online!==false,char:x.char,
       pieces:Array.from({length:PIECES},()=>({pos:-1,trail:[]})),augs:[],charges:{},bonus:0,offer:null,picked:false,augRerolls:0,comeback:false})),
     pending:[],throwsLeft:0,turnThrows:0,seq:1,lastThrow:null,lastMove:null,traps:[],tiles:[],log:[],fx:[],fxSeq:0,winner:null,augStage:0
   };
   s.players.forEach((P,p)=>{if(isC(P,'shaman')){const a=pick(Object.keys(AUG).filter(k=>AUG[k].tier===0));P.augs.push(a);if(AUG[a].charges)P.charges[a]=AUG[a].charges}if(isC(P,'spider'))P.charges.trap=3;if(isC(P,'knot'))P.charges.shield=2;if(isC(P,'oto'))P.charges.shield=1});
   const nodes=shuffle(emptyNodes(s));
-  ['star','star','warp','gift','gift'].forEach((k,i)=>s.tiles.push({node:nodes[i],k}));
+  BD.tiles.forEach((k,i)=>s.tiles.push({node:nodes[i],k}));
   s.first=rnd(s.players.length);s.turn=s.first;
   log(s,null,`게임 시작. ${s.players[s.first].name}부터 시작합니다.`);
   startAugment(s,0);
   return s;
 }
-function progress(P){return P.pieces.reduce((a,pc)=>a+(pc.pos===-2?22:pc.pos===-1?0:Math.max(0,22-remaining(pc.pos,pc.trail))),0)}
+function progress(P){return P.pieces.reduce((a,pc)=>a+(pc.pos===-2?BD.full:pc.pos===-1?0:Math.max(0,BD.full-remaining(pc.pos,pc.trail))),0)}
 function rollOffers(s,p,stage){
   const P=s.players[p];let st=stage;P.comeback=false;
   if(stage>0&&s.players.length>1){
     const pr=s.players.map(progress),me=pr[p],mx=Math.max(...pr),mn=Math.min(...pr);
-    if(me===mn&&pr.filter(x=>x===mn).length===1&&mx-me>=8){st=Math.min(2,stage+1);P.comeback=true}
+    if(me===mn&&pr.filter(x=>x===mn).length===1&&mx-me>=8){st=Math.min(TIER_W.length-1,stage+1);P.comeback=true}
   }
-  if(isC(P,'willow'))st=Math.min(2,st+1);
+  if(isC(P,'willow'))st=Math.min(TIER_W.length-1,st+1);
   const tier=weighted(TIER_W[st]);const n=isC(P,'shaman')?4:3;
   let pool=Object.keys(AUG).filter(k=>AUG[k].tier===tier&&!has(P,k));
   if(pool.length<n)pool=Object.keys(AUG).filter(k=>!has(P,k));
@@ -478,7 +526,7 @@ function grantAug(s,p,id){
   if(id==='treasure'){for(let k=0;k<2;k++){const free=emptyNodes(s);if(free.length)s.tiles.push({node:pick(free),k:'gift'})}}
   if(id==='vanguard'){
     const i=P.pieces.findIndex(pc=>pc.pos===-1);
-    if(i>=0)applyMove(s,p,{idxs:[i],dest:5,trail:[1,2,3,4,5],path:[1,2,3,4,5],finish:false},'선발대 출격',false);
+    if(i>=0){const t=Array.from({length:BD.vanguard},(_,k)=>k+1);applyMove(s,p,{idxs:[i],dest:BD.vanguard,trail:t,path:t.slice(),finish:false},'선발대 출격',false)}
   }
 }
 function addThrows(s,n){
@@ -497,7 +545,7 @@ function startTurn(s){
 }
 function endTurn(s){
   s.turn=(s.turn+1)%s.players.length;
-  if(s.turn===s.first){s.round++;if(AUG_ROUNDS[s.round]!=null){startAugment(s,AUG_ROUNDS[s.round]);return}}
+  if(s.turn===s.first){s.round++;if(BD.augRounds[s.round]!=null){startAugment(s,BD.augRounds[s.round]);return}}
   startTurn(s);
 }
 function rollValue(P,focus){
@@ -585,7 +633,7 @@ function captureAt(s,p,dest,primary,st){
   s.players.forEach((Q,q)=>{
     if(q===p||st.bounced||dest<0)return;
     const vi=groupIdxs(Q,dest);if(!vi.length)return;
-    if(has(Q,'stealth')&&dest>=20){fx(s,{k:'save',p:q,node:dest,t:'은신술!'});log(s,q,`${Q.name}의 말이 지름길에 숨었다`);return}
+    if(has(Q,'stealth')&&BD.laneSet.has(dest)){fx(s,{k:'save',p:q,node:dest,t:'은신술!'});log(s,q,`${Q.name}의 말이 지름길에 숨었다`);return}
     if(has(Q,'wall')&&dest>=1&&dest<=4){fx(s,{k:'save',p:q,node:dest,t:'철벽!'});log(s,q,`철벽 출발: ${Q.name}의 말은 잡히지 않는다`);return}
     if(isC(Q,'sato')&&vi.length>=2){fx(s,{k:'save',p:q,node:dest,t:'솜구름!'});log(s,q,`솜구름이 ${Q.name}의 업힌 말을 지켰다`);return}
     if(Q.charges.shield>0){Q.charges.shield--;fx(s,{k:'save',p:q,node:dest,t:'수호 부적!'});log(s,q,`수호 부적이 ${Q.name}의 말을 지켰다`);return}
@@ -635,10 +683,10 @@ function tileEffect(s,p,idxs,dest){
   if(t.k==='star'){relocate();addThrows(s,1);fx(s,{k:'star',p,node:dest});log(s,p,`${P.name}: 반짝 별, 한 번 더`)}
   else if(t.k==='warp'){
     relocate();
-    idxs.forEach(i=>{const pc=P.pieces[i];pc.trail=pc.trail.concat([22]);pc.pos=22});
-    if(s.lastMove)s.lastMove.path.push(22);
+    idxs.forEach(i=>{const pc=P.pieces[i];pc.trail=pc.trail.concat([BD.center]);pc.pos=BD.center});
+    if(s.lastMove)s.lastMove.path.push(BD.center);
     fx(s,{k:'warp',p,node:dest});log(s,p,`${P.name}: 소용돌이를 타고 방으로`);
-    land(s,p,idxs,22,true);
+    land(s,p,idxs,BD.center,true);
   }else if(t.k==='gift'){
     const pool=Object.keys(AUG).filter(k=>!has(P,k)&&k!=='vanguard'&&AUG[k].tier<2);
     relocate();
@@ -668,6 +716,7 @@ function advance(s){
 function applyAction(s,a){
   const p=a.actor,P=s.players[p];
   if(!P)return'잘못된 플레이어예요';
+  setBoard(s.board);
   if(a.type==='pick'||a.type==='augReroll'){
     if(s.phase!=='augment'||P.picked)return'지금은 증강을 고를 수 없어요';
     if(a.type==='augReroll'){if(P.augRerolls<=0)return'새로고침을 다 썼어요';P.augRerolls--;rollOffers(s,p,s.augStage);return null}
@@ -745,7 +794,7 @@ function applyAction(s,a){
    ===================================================================== */
 function threat(s,p,node){
   if(node<0)return 0;
-  const P=s.players[p];if(has(P,'stealth')&&node>=20)return 0;
+  const P=s.players[p];if(has(P,'stealth')&&BD.laneSet.has(node))return 0;
   let c=0;
   s.players.forEach((Q,q)=>{
     if(q===p)return;
@@ -756,18 +805,18 @@ function threat(s,p,node){
   });
   return c;
 }
-function capCount(s,p,dest){let n=0;s.players.forEach((Q,q)=>{if(q===p)return;if(has(Q,'stealth')&&dest>=20)return;n+=Q.pieces.filter(pc=>pc.pos===dest).length});return n}
+function capCount(s,p,dest){let n=0;s.players.forEach((Q,q)=>{if(q===p)return;if(has(Q,'stealth')&&BD.laneSet.has(dest))return;n+=Q.pieces.filter(pc=>pc.pos===dest).length});return n}
 function scoreResult(s,p,g,r){
   const P=s.players[p];const cnt=r.idxs.length;const lead=P.pieces[r.idxs[0]];
-  let sc=0;const before=g.from===-1?21:remaining(g.from,lead.trail);
+  let sc=0;const before=g.from===-1?BD.full-1:remaining(g.from,lead.trail);
   if(r.finish)sc+=90*cnt+before;
   else{
     let dest=r.dest;const tile=s.tiles.find(t=>t.node===dest);
-    if(tile){if(tile.k==='star')sc+=18;if(tile.k==='gift')sc+=22;if(tile.k==='warp'){dest=22;sc+=6}}
+    if(tile){if(tile.k==='star')sc+=18;if(tile.k==='gift')sc+=22;if(tile.k==='warp'){dest=BD.center;sc+=6}}
     const after=remaining(dest,r.trail);sc+=(before-after)*2.2*cnt;
     const cap=capCount(s,p,r.dest);if(cap)sc+=45+25*cap;
     if(s.traps.some(t=>t.node===r.dest&&t.owner!==p)&&!isC(P,'oto'))sc-=80*cnt;
-    if([5,10,22].includes(dest))sc+=12;
+    if(BD.shortcuts.includes(dest))sc+=12;
     if(P.pieces.some((z,i)=>z.pos===dest&&!r.idxs.includes(i)))sc+=isC(P,'sato')?16:9;
     sc-=threat(s,p,dest)*14*cnt;
   }
@@ -1073,11 +1122,11 @@ function buildBoard(){
   h+='<rect x="14" y="14" width="572" height="572" rx="34" class="plate" filter="url(#soft)"/><rect x="30" y="30" width="540" height="540" rx="24" class="plateIn"/>';
   for(let i=0;i<8;i++)h+=`<path d="M40 ${80+i*62} C 200 ${60+i*62+(i%2?14:-14)}, 400 ${92+i*62+(i%2?-12:12)}, 560 ${76+i*62}" stroke="rgba(150,100,50,.10)" stroke-width="2" fill="none"/>`;
   const P=POS;
-  h+=`<path class="line" d="M${P[0]} L${P[5]} L${P[10]} L${P[15]} Z"/><path class="line" d="M${P[5]} L${P[15]}"/><path class="line" d="M${P[10]} L${P[0]}"/>`;
+  BD.lines.forEach(l=>{h+=`<path class="line" d="M${l.map(n=>P[n].join(' ')).join(' L')}"/>`});
   h+='<g id="nodeLayer">';
-  for(let n=0;n<=28;n++){const big=SPECIAL_NODES.includes(n);h+=`<circle class="node${big?' big':''}" data-node="${n}" cx="${P[n][0]}" cy="${P[n][1]}" r="${big?24:13}"/>`}
+  BD.nodes.forEach(n=>{const big=SPECIAL_NODES.includes(n);h+=`<circle class="node${big?' big':''}" data-node="${n}" cx="${P[n][0]}" cy="${P[n][1]}" r="${big?BD.R:BD.r}"/>`});
   h+='</g>';
-  [[0,'출발'],[22,'방'],[5,'뒷모'],[10,'찌모'],[15,'날밭']].forEach(([n,t])=>{h+=`<text class="nlab" x="${P[n][0]}" y="${P[n][1]+5}">${t}</text>`});
+  BD.labels.forEach(([n,t])=>{h+=`<text class="nlab" x="${P[n][0]}" y="${P[n][1]+5}"${BD.id==='mega'?' style="font-size:11px"':''}>${t}</text>`});
   h+=`<path d="M${P[0][0]+34} ${P[0][1]-14} v-36 m-7 9 l7 -9 l7 9" stroke="#8a6238" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
   h+='<g id="trayLayer"></g><g id="tileLayer"></g><g id="trapLayer"></g><g id="hlLayer"></g><g id="pieceLayer"></g><g id="fxLayer"></g>';
   $('#board').innerHTML=h;
@@ -1223,7 +1272,7 @@ function playFx(f){
     case'trap':SND.play('trap');shake();if(at){burst(at[0],at[1],['#3a2b20',col(f.q)],16);bubble(at[0],at[1],'함정이잖아!',ch(f.p))}break;
     case'thorn':SND.play('cap');if(at){burst(at[0],at[1],['#8bc34a','#5b8c2a','#e91e63'],18);bubble(at[0],at[1],'가시 반격!',ch(f.p))}break;
     case'star':SND.play('star');if(at){burst(at[0],at[1],['#f3b93a','#fff1b8'],18);bubble(at[0],at[1],'반짝! 한 번 더',ch(f.p))}break;
-    case'warp':SND.play('warp');if(at){burst(at[0],at[1],['#7a5cd6','#c9b8ff'],18);bubble(POS[22][0],POS[22][1],'슝—!',ch(f.p))}break;
+    case'warp':SND.play('warp');if(at){burst(at[0],at[1],['#7a5cd6','#c9b8ff'],18);bubble(POS[BD.center][0],POS[BD.center][1],'슝—!',ch(f.p))}break;
     case'gift':SND.play('gift');if(at){burst(at[0],at[1],['#e8553f','#ffd65a','#fff'],20);bubble(at[0],at[1],`「${AUG[f.aug].name}」 획득!`,ch(f.p))}break;
     case'save':SND.play('save');if(at)bubble(at[0],at[1],f.t,ch(f.p));break;
     case'void':setTimeout(()=>{SND.play('trap');shake();showBanner('무효!','윷·모 '+YM_LIMIT+'번째 · 결과 '+f.n+'개 날아감','#5b616e');const [x,y]=seatXY(f.p);bubble(x,y,'아까워…!',ch(f.p))},1250);break;
@@ -1300,7 +1349,7 @@ function stopGauge(cancel){
 function renderStatus(){
   const st=$('#status'),ri=$('#roomInfo');
   if(!S||S.phase==='lobby')st.textContent=S?'대기실':'';
-  else{const next=Object.keys(AUG_ROUNDS).map(Number).find(r=>r>S.round);st.textContent=`${S.round}라운드${next?` · 다음 증강 ${next}라운드`:''}`}
+  else{const next=Object.keys(BD.augRounds).map(Number).find(r=>r>S.round);st.textContent=`${BD.id==='mega'?'메가 판 · ':''}${S.round}라운드${next?` · 다음 증강 ${next}라운드`:''}`}
   let h='';
   if(NET.mode!=='local'&&NET.code)h+=`<span class="code">${NET.code}</span><button class="ghost" data-act="copy-link">초대 링크</button>${NET.lost?'<span class="ghost" style="background:#c0392b">연결 끊김</span>':''}<button class="ghost" data-act="leave">나가기</button>`;
   else if(S&&S.phase!=='lobby')h+=`<button class="ghost" data-act="leave">메뉴</button>`;
@@ -1387,14 +1436,18 @@ function RULES(){return`<details><summary>규칙</summary><ul>
 <li>2~4명. 각자 말 4개를 먼저 모두 골인시키면 승리.</li>
 <li>도 1 · 개 2 · 걸 3 · 윷 4 · 모 5칸, 빽도는 1칸 뒤로. <b>윷·모</b>가 나오거나 <b>상대를 잡으면</b> 한 번 더.</li>
 <li>모서리(뒷모·찌모)나 가운데 방에 <b>멈추면</b> 지름길로 들어갑니다. 같은 칸의 내 말끼리는 업혀서 함께 움직여요.</li>
+<li><b>메가 판</b>: 한 변이 2배(면적 4배)라 바깥 길이 40칸이에요. 위쪽·왼쪽 변 가운데 <b>샛길</b>에 멈추면 방으로 가는 지름길을 탈 수 있어요. 방에서는 출발점 쪽 대각선으로 빠지고, 뒷모 대각선으로 방을 지나가기만 하면 날밭 쪽으로 직진해요. 가장 짧은 길은 40칸 중 20칸으로 기본 판과 비슷해요. 증강은 1·3·6·9라운드에 고릅니다.</li>
 <li>던지기를 모두 마친 뒤 나온 결과를 원하는 순서와 말에 나눠 씁니다.</li>
 <li><b>욕심 금지</b>: 한 턴에 윷·모가 4번째로 나오면 그때까지 쌓인 결과가 모두 무효가 되고 차례가 끝나요. 한 턴에 던질 수 있는 횟수는 최대 8번이에요.</li>
 <li><b>기합 게이지</b>: 던질 때 바늘을 금색 구간에 맞춰 멈추면 빽도가 안 나오고 윷·모가 잘 나와요.</li>
 <li><b>특수 칸</b>: 반짝 별(한 번 더) · 소용돌이(방으로 순간이동) · 선물 상자(증강 즉시 획득). 한 번 쓰면 다른 칸으로 옮겨 가요. 함정은 상대만 걸려요.</li>
-<li><b>증강</b>: 1·3·5라운드 시작에 3장 중 1장. 가장 뒤처진 사람은 <b>역전 보너스</b>로 더 높은 등급이 나와요.</li>
+<li><b>증강</b>: 기본 판은 1·3·5라운드, 메가 판은 1·3·6·9라운드 시작에 3장 중 1장. 가장 뒤처진 사람은 <b>역전 보너스</b>로 더 높은 등급이 나와요.</li>
 </ul></details>
 <details><summary>증강 ${Object.keys(AUG).length}종</summary><div class="augList">${Object.keys(AUG).map(id=>`<div>${glyph(id)}<span><b>${AUG[id].name}</b> · ${TIER_NAME[AUG[id].tier]}<br>${AUG[id].desc}</span></div>`).join('')}</div></details>
 <details><summary>캐릭터 스킬 ${CHARS.length}종</summary><div class="augList">${CHARS.map(c=>`<div><img class="av av30" src="${faceOf(c.id)}" alt=""><span><b>${c.name}</b> · ${c.sk}<br>${c.sd}</span></div>`).join('')}</div></details>`}
+function boardPicker(cur,canEdit){
+  return`<h3>판 크기</h3><div class="row">${Object.values(BOARDS).map(b=>`<button class="btn small${b.id===cur?' pri':''}" ${canEdit?`data-act="board" data-b="${b.id}"`:'disabled'}>${b.name}${b.id==='mega'?' (4배)':''}</button>`).join('')}<span class="muted">${cur==='mega'?'바깥 40칸 · 샛길 지름길 추가 · 증강 4번':'바깥 20칸 · 증강 3번'}</span></div>`;
+}
 function charPickInfo(){
   const cp=ui.charPick;
   if(cp.seat==='me'&&S&&S.players){const me=S.players.find(P=>P.cid===CID);return{cur:me?me.char:null,taken:S.players.filter(P=>P!==me).map(P=>P.char)}}
@@ -1431,16 +1484,17 @@ function modalSpec(){
       ui.local=assignChars([{kind:'human',name:myName(),char:store.get('augyut_char')},{kind:'ai'},{kind:'ai'},{kind:'ai'}]);
       ui.local.forEach((x,i)=>{if(i>0)x.name=CHAR[x.char].name});
     }
-    return['setup:'+JSON.stringify(ui.local),()=>`<h2>한 기기에서 하기</h2><p>화면 하나를 돌려가며 둡니다. 자리마다 사람·AI·비움과 캐릭터를 고르세요.</p>
+    return['setup:'+(ui.localBoard||'std')+JSON.stringify(ui.local),()=>`<h2>한 기기에서 하기</h2><p>화면 하나를 돌려가며 둡니다. 자리마다 사람·AI·비움과 캐릭터를 고르세요.</p>
       ${ui.local.map((d,i)=>`<div class="seat" style="${d.kind==='none'?'opacity:.5':''}"><button class="charBtn" data-act="char-open" data-seat="${i}"><img src="${faceOf(d.char)}" alt="" style="border-color:${COLORS[i].c}">바꾸기</button>
         <select data-local="kind" data-i="${i}"><option value="human"${d.kind==='human'?' selected':''}>사람</option><option value="ai"${d.kind==='ai'?' selected':''}>AI</option><option value="none"${d.kind==='none'?' selected':''}>비움</option></select>
         <input type="text" class="grow" data-local="name" data-i="${i}" maxlength="10" value="${esc(d.name||'')}"></div>`).join('')}
+      ${boardPicker(ui.localBoard||'std',true)}
       <div class="row end" style="margin-top:14px"><button class="btn" data-act="back-menu">뒤로</button><button class="btn hot" data-act="start-local">시작하기</button></div>`];
   }
   if(!S)return['none',null];
   if(S.phase==='lobby'){
     const host=NET.mode==='host';
-    return['lobby:'+NET.mode+JSON.stringify(S.players.map(P=>[P.name,P.kind,P.online,P.char])),()=>{
+    return['lobby:'+NET.mode+(S.boardPick||'std')+JSON.stringify(S.players.map(P=>[P.name,P.kind,P.online,P.char])),()=>{
       const link=location.origin+location.pathname+'?room='+NET.code;
       let h=`<h2>대기실</h2><div class="row" style="margin:8px 0 4px"><span class="muted">방 코드</span><span class="code" style="font-size:26px;background:var(--ink);color:#fff">${NET.code}</span><button class="btn small" data-act="copy-link">초대 링크 복사</button></div>
         <p class="muted" style="word-break:break-all">${esc(link)}</p>`;
@@ -1449,6 +1503,7 @@ function modalSpec(){
         if(P)h+=`<div class="seat">${P.cid===CID?`<button class="charBtn" data-act="char-open" data-seat="me"><img src="${faceOf(P.char)}" alt="" style="border-color:${COLORS[i].c}">바꾸기</button>`:av(P.char,i,48)}<div class="grow"><b>${esc(P.name)}</b> <span class="muted">${esc(CHAR[P.char].name)}</span>${P.kind==='ai'?'<span class="tag">AI</span>':''}${P.cid===CID?'<span class="tag" style="background:#fff0d6;color:#a15c00">나</span>':''}${i===0?'<span class="tag">방장</span>':''}</div>${host&&i>0?`<button class="btn small" data-act="lobby-remove" data-i="${i}">내보내기</button>`:''}</div>`;
         else h+=`<div class="seat" style="border-style:dashed;background:transparent"><div class="av av48" style="border-color:#e2dacb;background:#f6f1e7"></div><div class="grow muted">빈 자리 · 친구를 기다리는 중</div>${host?`<button class="btn small" data-act="lobby-addai">AI 넣기</button>`:''}</div>`;
       }
+      h+=boardPicker(S.boardPick||'std',host);
       h+=host?`<div class="row end" style="margin-top:14px"><button class="btn" data-act="leave">방 닫기</button><button class="btn hot" data-act="lobby-start" ${S.players.length<2?'disabled':''}>게임 시작</button></div>`
         :`<p style="text-align:center;margin-top:14px">방장이 게임을 시작하기를 기다리고 있어요</p><div class="row" style="justify-content:center"><button class="btn" data-act="leave">나가기</button></div>`;
       return h+RULES();
@@ -1461,7 +1516,7 @@ function modalSpec(){
     const c=S.players.findIndex((P,i)=>!P.picked&&canControl(i));
     if(c>=0){
       const P=S.players[c];
-      return['aug:'+c+':'+P.offer.join(',')+P.augRerolls,()=>`<h2>증강 선택 <span class="muted" style="font-size:15px;font-family:inherit">${S.augStage+1} / 3</span>${P.comeback?'<span class="comeback">역전 보너스</span>':''}</h2>
+      return['aug:'+c+':'+P.offer.join(',')+P.augRerolls,()=>`<h2>증강 선택 <span class="muted" style="font-size:15px;font-family:inherit">${S.augStage+1} / ${Object.keys(BD.augRounds).length}</span>${P.comeback?'<span class="comeback">역전 보너스</span>':''}</h2>
         <div class="row" style="margin:6px 0">${av(P.char,c,36)}<span><b>${esc(P.name)}</b>, 하나를 골라 주세요.${NET.mode==='local'&&S.players.filter(Q=>Q.kind==='human').length>1?' 다른 사람은 잠깐 눈을 감아 주세요.':''}</span></div>
         <div class="augCards">${P.offer.map(id=>{const A=AUG[id];return`<div class="augCard t${A.tier}" data-act="pick" data-aug="${id}" data-actor="${c}">${glyph(id)}<div class="tier">${TIER_NAME[A.tier]}</div><div class="an">${A.name}</div><div class="ad">${esc(A.desc)}</div></div>`}).join('')}</div>
         <div class="row" style="justify-content:space-between"><span class="muted">보유: ${P.augs.map(id=>AUG[id].name).join(', ')||'없음'}</span><button class="btn small" data-act="aug-reroll" data-actor="${c}" ${P.augRerolls<=0?'disabled':''}>새로고침 ${P.augRerolls}회</button></div>`,'wide'];
@@ -1494,6 +1549,9 @@ function render(){
   if(ui.gauge&&!(S&&S.phase==='throw'&&myTurnCtl()))stopGauge(true);
   if(ui.charPick&&ui.charPick.seat==='me'&&!(S&&S.phase==='lobby'))ui.charPick=null;
   if(ui.charPick&&ui.charPick.seat!=='me'&&ui.screen!=='localSetup')ui.charPick=null;
+  const want=S&&S.board?S.board:(S&&S.phase==='lobby'&&S.boardPick)||(ui.screen==='localSetup'?ui.localBoard:null)||'std';
+  setBoard(want);
+  if(ui.boardBuilt!==BD.id){buildBoard();ui.boardBuilt=BD.id;ui.builtFor=null}
   ensurePieces();animateMove();placePieces();if(!ui.anim)runFx();renderSticks();
   renderStatus();renderTurnCard();renderPlayers();renderThrowBox();renderLog();renderModal();
 }
@@ -1525,7 +1583,7 @@ function setLobbyChar(cid,id){
 function resetSeen(){ui.seenMove=S&&S.lastMove?S.lastMove.n:0;ui.seenThrow=S&&S.lastThrow?S.lastThrow.n:0;ui.sawAny=true;ui.sawThrow=true;ui.builtFor=null;ui.modalKey=null;ui.fxSeen=S&&S.fxSeq||0}
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.local&&ui.local){const x=ui.local[+t.dataset.i];
   if(t.dataset.local==='kind'){x.kind=t.value;if(t.value==='ai'&&!x.name)x.name=CHAR[x.char].name;ui.modalKey=null;render()}else x.name=t.value}});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.local==='name'&&ui.local){ui.local[+t.dataset.i].name=t.value;ui.modalKey='setup:'+JSON.stringify(ui.local)}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.local==='name'&&ui.local){ui.local[+t.dataset.i].name=t.value;ui.modalKey='setup:'+(ui.localBoard||'std')+JSON.stringify(ui.local)}});
 document.addEventListener('click',e=>{
   SND.a();
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
@@ -1533,7 +1591,8 @@ document.addEventListener('click',e=>{
   if(!['throw','throw-stop','emote'].includes(d.act))SND.play('click');
   switch(d.act){
     case'sound':SND.on=!SND.on;store.set('augyut_snd',SND.on?'1':'0');renderStatus();break;
-    case'local-setup':saveName();ui.local=null;ui.screen='localSetup';render();break;
+    case'local-setup':saveName();ui.local=null;ui.localBoard=ui.localBoard||'std';ui.screen='localSetup';render();break;
+    case'board':if(!BOARDS[d.b])break;if(ui.screen==='localSetup'&&!S){ui.localBoard=d.b;render()}else if(NET.mode==='host'&&S&&S.phase==='lobby'){S.boardPick=d.b;commit()}break;
     case'back-menu':ui.screen='menu';render();break;
     case'char-open':ui.charPick={seat:d.seat};render();break;
     case'char-choose':if(!b.classList.contains('taken'))chooseChar(d.id);break;
@@ -1542,15 +1601,15 @@ document.addEventListener('click',e=>{
       const seats=[];
       ui.local.forEach(x=>{if(x.kind==='none')return;seats.push({name:((x.name||'').trim()||CHAR[x.char].name).slice(0,10),kind:x.kind,char:x.char})});
       if(seats.length<2){toast('2자리 이상 채워 주세요');return}
-      NET.mode='local';S=newGame(seats);ui.screen='game';resetSeen();commit();break;}
+      NET.mode='local';S=newGame(seats,ui.localBoard||'std');ui.screen='game';resetSeen();commit();break;}
     case'host':saveName();hostRoom(myName());break;
     case'join':saveName();joinRoom($('#codeIn').value,myName());break;
     case'copy-link':{const link=location.origin+location.pathname+'?room='+NET.code;(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('초대 링크를 복사했어요'),()=>toast(link));break;}
     case'leave':leave();break;
     case'lobby-addai':if(NET.mode==='host'&&S.players.length<4){const ch=freeChar(S.players.map(P=>P.char));S.players.push({name:CHAR[ch].name,kind:'ai',cid:null,online:true,char:ch});commit()}break;
     case'lobby-remove':if(NET.mode==='host'){const i=+d.i,P=S.players[i];if(!P)break;if(P.cid){const c=NET.conns.get(P.cid);if(c){try{c.send({t:'reject',reason:'방장이 내보냈어요'})}catch(x){}NET.conns.delete(P.cid);setTimeout(()=>{try{c.close()}catch(x){}},400)}}S.players.splice(i,1);commit()}break;
-    case'lobby-start':if(NET.mode==='host'&&S.players.length>=2){S=newGame(S.players);resetSeen();commit()}break;
-    case'restart':if(NET.mode!=='client'&&S){S=newGame(S.players.map(P=>({name:P.name,kind:P.kind,cid:P.cid,online:P.online,char:P.char})));resetSeen();commit()}break;
+    case'lobby-start':if(NET.mode==='host'&&S.players.length>=2){S=newGame(S.players,S.boardPick||'std');resetSeen();commit()}break;
+    case'restart':if(NET.mode!=='client'&&S){S=newGame(S.players.map(P=>({name:P.name,kind:P.kind,cid:P.cid,online:P.online,char:P.char})),S.board);resetSeen();commit()}break;
     case'pick':dispatch({type:'pick',aug:d.aug,actor:+d.actor});break;
     case'aug-reroll':dispatch({type:'augReroll',actor:+d.actor});break;
     case'throw':if(FAST)dispatch({type:'throw',actor:S.turn});else startGauge();break;
@@ -1605,8 +1664,8 @@ document.addEventListener('keydown',e=>{
 });
 window.addEventListener('beforeunload',()=>{try{if(NET.hostConn)NET.hostConn.send({t:'leave'})}catch(e){}});
 
-window.__yut={get S(){return S},set S(v){S=v},progress,walk,stepForward,backTrail,newGame,applyAction,aiAct,advance,AUG,CHARS,NET,commit,canControl};
-buildBoard();render();
+window.__yut={get S(){return S},set S(v){S=v},progress,walk,setBoard,BOARDS,stepForward,backTrail,newGame,applyAction,aiAct,advance,AUG,CHARS,NET,commit,canControl};
+buildBoard();ui.boardBuilt=BD.id;render();
 </script>
 </body>
 </html>
