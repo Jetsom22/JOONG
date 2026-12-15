@@ -968,7 +968,8 @@ function myName(){return((document.getElementById('nameIn')||{}).value||store.ge
 function openLink(url,h){
   const L={ws:null,closed:false,tries:0,
     send(o){if(L.ws&&L.ws.readyState===1){L.ws.send(typeof o==='string'?o:JSON.stringify(o));return true}return false},
-    close(){L.closed=true;clearInterval(L.ka);try{L.ws&&L.ws.close()}catch(e){}}};
+    close(){L.closed=true;clearInterval(L.ka);try{L.ws&&L.ws.close()}catch(e){}},
+    revive(){if(!L.closed&&(!L.ws||L.ws.readyState>1)){L.tries=0;go()}}};
   const go=()=>{
     let ws;try{ws=new WebSocket(url)}catch(e){h.onfail&&h.onfail();return}
     L.ws=ws;
@@ -1018,6 +1019,7 @@ function hostRoom(name,tries){
     },
     onclose(e){
       if(e.code===4001)return false;
+      if(e.code===4000&&ready){NET.replaced='host';toast('다른 탭에서 방장 화면이 열렸어요. 이 탭은 닫아 주세요');render();return false}
       if(!ready){toast('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');return false}
       if(NET.link===link&&!NET.lost){NET.lost=true;toast('서버와 연결이 끊겼어요. 다시 연결하는 중…');render()}
       return true;
@@ -1030,8 +1032,8 @@ function onHostData(conn,d){
     const cid=conn.cid,name=String(d.name||'플레이어').slice(0,12);
     let seat=S.players.findIndex(P=>P.cid===cid);
     if(seat>=0){
-      S.players[seat].online=true;if(S.phase==='lobby')S.players[seat].name=name;
-      if(S.phase!=='lobby')log(S,seat,`${S.players[seat].name}이(가) 다시 접속했어요`);
+      const wasOff=!S.players[seat].online;S.players[seat].online=true;if(S.phase==='lobby')S.players[seat].name=name;
+      if(S.phase!=='lobby'&&wasOff)log(S,seat,`${S.players[seat].name}이(가) 다시 접속했어요`);
     }else if(S.phase==='lobby'&&S.players.length<4){
       S.players.push({name,kind:'human',cid,online:true,char:freeChar(S.players.map(P=>P.char),String(d.char||''))});
     }else{
@@ -1063,7 +1065,7 @@ function joinRoom(code,name){
   code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code.length!==4){toast('방 코드는 4글자예요');return}
   toast('방에 들어가는 중…');
-  NET.rejected=false;let joined=false;
+  NET.rejected=false;NET.replaced=null;let joined=false;
   const hello=()=>NET.hostConn.send({t:'hello',cid:CID,name,char:store.get('augyut_char')});
   const link=openLink(`${RELAY}/room/${code}?role=client&cid=${CID}`,{
     onmsg(m){
@@ -1080,6 +1082,7 @@ function joinRoom(code,name){
       else if(m.t==='emote')showEmote(m.seat,m.e);
     },
     onclose(e){
+      if(e.code===4000&&joined){NET.replaced='client';toast('다른 탭이나 기기에서 같은 자리로 접속해서, 이 화면은 연결을 넘겼어요');render();return false}
       if(e.code===4004&&joined)return true;
       if(e.code===4004||e.code===4002||NET.rejected){if(e.code===4002&&joined){leave();toast('방에서 나가게 됐어요')}return false}
       if(!joined){toast('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');return false}
@@ -1093,7 +1096,7 @@ function leave(){
   try{if(NET.mode==='client'&&NET.hostConn)NET.hostConn.send({t:'leave'})}catch(e){}
   try{NET.link&&NET.link.close()}catch(e){}
   stopGauge(true);
-  NET.mode='local';NET.link=null;NET.conns=new Map();NET.hostConn=null;NET.code=null;NET.lost=false;
+  NET.mode='local';NET.link=null;NET.conns=new Map();NET.hostConn=null;NET.code=null;NET.lost=false;NET.replaced=null;
   S=null;ui.screen='menu';ui.charPick=null;safeReplace(location.pathname);clearTimeout(aiTimer);render();
 }
 function broadcast(){if(NET.mode==='host')hostSend({to:'*',d:{t:'state',s:S}})}
@@ -1416,7 +1419,7 @@ function renderStatus(){
   if(!S||S.phase==='lobby')st.textContent=S?'대기실':'';
   else{const next=Object.keys(BD.augRounds).map(Number).find(r=>r>S.round);st.textContent=`${BD.id==='mega'?'메가 판 · ':''}${S.round}라운드${next?` · 다음 증강 ${next}라운드`:''}`}
   let h='';
-  if(NET.mode!=='local'&&NET.code)h+=`<span class="code">${NET.code}</span><button class="ghost" data-act="copy-link">초대 링크</button>${NET.lost?'<span class="ghost" style="background:#c0392b">연결 끊김</span>':''}<button class="ghost" data-act="leave">나가기</button>`;
+  if(NET.mode!=='local'&&NET.code)h+=`<span class="code">${NET.code}</span><button class="ghost" data-act="copy-link">초대 링크</button>${NET.replaced==='client'?'<button class="ghost" style="background:#c0392b" data-act="reclaim">다른 곳에서 접속 중 · 여기서 다시 연결</button>':NET.replaced==='host'?'<span class="ghost" style="background:#c0392b">다른 탭에 방장 화면이 있어요</span>':NET.lost?'<span class="ghost" style="background:#c0392b">연결 끊김</span>':''}<button class="ghost" data-act="leave">나가기</button>`;
   else if(S&&S.phase!=='lobby')h+=`<button class="ghost" data-act="leave">메뉴</button>`;
   ri.innerHTML=h;
   $('#sndBtn').innerHTML=SND.on?ICON.on:ICON.off;
@@ -1539,6 +1542,11 @@ function modalSpec(){
       </div>
       <div class="heroArt"><img src="${fullOf('doris')}" alt="" style="left:0;height:70%"><img src="${fullOf('rito')}" alt="" style="right:-6%;height:92%"><img src="${fullOf('hanato')}" alt="" style="left:22%;height:100%;z-index:1"></div></div>
       ${RULES()}`,'wide'];
+  }
+  if(NET.replaced&&ui.screen!=='menu'){
+    return['replaced:'+NET.replaced,()=>NET.replaced==='client'
+      ?`<h2>다른 곳에서 접속 중</h2><p>같은 브라우저(또는 같은 자리)로 이 방에 다시 들어온 화면이 있어서, 여기는 연결을 넘겼어요. 탭이 두 개 열려 있다면 하나는 닫아 주세요.</p><div class="row end" style="margin-top:14px"><button class="btn" data-act="leave">나가기</button><button class="btn hot" data-act="reclaim">여기서 다시 연결</button></div>`
+      :`<h2>방장 화면이 다른 탭에 있어요</h2><p>같은 방의 방장 화면이 다른 탭에서 열려서 여기는 연결을 넘겼어요. 이 탭은 닫아 주세요.</p><div class="row end" style="margin-top:14px"><button class="btn" data-act="leave">나가기</button></div>`];
   }
   if(ui.charPick){
     const {cur,taken}=charPickInfo();
@@ -1679,6 +1687,7 @@ document.addEventListener('click',e=>{
     case'join':saveName();joinRoom($('#codeIn').value,myName());break;
     case'copy-link':{const link=location.origin+location.pathname+'?room='+NET.code;(navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('초대 링크를 복사했어요'),()=>toast(link));break;}
     case'leave':leave();break;
+    case'reclaim':if(NET.mode==='client'&&NET.code){const code=NET.code;try{NET.link&&NET.link.close()}catch(x){}joinRoom(code,myName())}break;
     case'lobby-addai':if(NET.mode==='host'&&S.players.length<4){const ch=freeChar(S.players.map(P=>P.char));S.players.push({name:CHAR[ch].name,kind:'ai',cid:null,online:true,char:ch});commit()}break;
     case'lobby-remove':if(NET.mode==='host'){const i=+d.i,P=S.players[i];if(!P)break;if(P.cid){const c=NET.conns.get(P.cid);if(c){try{c.send({t:'reject',reason:'방장이 내보냈어요'})}catch(x){}NET.conns.delete(P.cid);setTimeout(()=>{try{c.close()}catch(x){}},400)}}S.players.splice(i,1);commit()}break;
     case'lobby-start':if(NET.mode==='host'&&S.players.length>=2){S=newGame(S.players,S.boardPick||'std');resetSeen();commit()}break;
@@ -1736,6 +1745,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();SND.a();if(ui.gauge)stopGauge();else if(FAST)dispatch({type:'throw',actor:S.turn});else startGauge();
   }
 });
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&NET.link&&!NET.replaced)NET.link.revive()});
 window.addEventListener('beforeunload',()=>{try{if(NET.hostConn)NET.hostConn.send({t:'leave'})}catch(e){}});
 
 window.__yut={get S(){return S},set S(v){S=v},progress,walk,setBoard,BOARDS,stepForward,backTrail,newGame,applyAction,aiAct,advance,AUG,CHARS,NET,commit,canControl};
