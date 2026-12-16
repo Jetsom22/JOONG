@@ -87,10 +87,16 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 #farmPlayers span.on{background:#fff5dc;transform:translateY(-3px)}
 #exTag{left:640px;top:124px;transform:translateX(-50%);padding:12px 22px;display:flex;align-items:center;gap:18px;font:700 22px var(--label);white-space:nowrap}
 #exTag .btn{height:56px;padding:0 22px;font-size:26px}
-#feed{left:40px;top:300px;width:620px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#feed{left:40px;top:290px;width:620px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 #feed div{align-self:flex-start;padding:5px 12px;background:rgba(43,33,24,.72);color:#f6ecd4;font:500 17px var(--label)}
 #leaveBtl{left:40px;top:140px;width:230px;height:60px;font-size:24px}
-#verNote{position:absolute;left:50%;top:320px;transform:translateX(-50%);padding:14px 26px;background:var(--accent);color:#fff;font:700 24px var(--label);z-index:39;white-space:nowrap;box-shadow:5px 5px 0 rgba(0,0,0,.3)}
+#verNote{position:absolute;left:640px;top:196px;transform:translateX(-50%);padding:8px 18px;background:var(--accent);color:#fff;font:700 19px var(--label);z-index:39;white-space:nowrap;box-shadow:4px 4px 0 rgba(0,0,0,.3);pointer-events:none}
+#chat{position:absolute;left:40px;bottom:142px;width:600px;z-index:25;display:flex;flex-direction:column;gap:6px;align-items:flex-start;pointer-events:none}
+#chatLog{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+#chatLog div{padding:5px 12px;background:rgba(246,236,212,.94);color:var(--ink);font:500 19px var(--label);box-shadow:3px 3px 0 rgba(0,0,0,.25);max-width:600px;word-break:break-all}
+#chatLog b{font-weight:700;-webkit-text-stroke:.6px rgba(43,33,24,.55)}
+#chatIn{pointer-events:auto;width:560px;height:48px;padding:0 14px;border:3px solid var(--ink);background:var(--surface);color:var(--ink);font:500 20px var(--label);outline:none}
+#chatHint{pointer-events:auto;border:0;padding:5px 12px;background:rgba(43,33,24,.6);color:#f6ecd4;font:700 15px var(--label);cursor:pointer}
 #newVer{position:absolute;left:50%;top:230px;transform:translateX(-50%);height:76px;padding:0 34px;font-size:30px;z-index:40;animation:bob 1.4s ease-in-out infinite}
 #farmHint{left:610px;top:330px;transform:translateX(-50%);padding:12px 26px;font:700 22px var(--label);white-space:nowrap;animation:bob 1.4s ease-in-out infinite}
 @keyframes bob{50%{margin-top:-8px}}
@@ -359,6 +365,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 
   <div id="tip" class="paper thin"></div>
   <div id="verNote" class="hidden"></div>
+  <div id="chat" class="hidden"><div id="chatLog"></div><input id="chatIn" class="hidden" maxlength="80" autocomplete="off" spellcheck="false" placeholder="할 말을 적고 Enter"><button id="chatHint" data-act="chat">Enter · 채팅</button></div>
   <button id="newVer" class="btn hot disp hidden" data-act="reload">새 판이 올라왔어요 · 눌러서 새로고침</button>
   <div id="toast"></div>
   <div id="fade"></div>

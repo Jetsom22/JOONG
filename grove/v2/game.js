@@ -69,7 +69,7 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-const VER = '20261216-224040';   // 판 번호. ver.txt 와 같다
+const VER = '20261216-225442';   // 판 번호. ver.txt 와 같다
 let EX = null, LOG = [], PRES = {}, seenBid = 0;   // 원정 모집 상태, 소식, 다른 사람의 위치
 let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
@@ -101,7 +101,7 @@ function dur(s) { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.fl
 
 /* ---------- 화면 전환 ---------- */
 function show(name) {
-  scr = name; document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
+  scr = name; setTimeout(renderChat, 0); document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
   shopKey = ''; hudKey = ''; nums = []; parts = [];
   if (name === 'title') renderTitle(); if (name === 'base') renderFarm(); if (name === 'prep') renderPrep(); if (name === 'battle') updateHud(); if (name === 'result') renderResult(); if (name === 'board') renderBoard();
 }
@@ -248,6 +248,7 @@ function hostBattle(d, cid) {
   if (d.t === 'act') { const h = B.heroes.find(x => x.id === d.h); if (!h || h.owner !== cid) return; const r = R.act(B, String(d.h), d.a === 'atk' ? 'atk' : d.a | 0, d.tid); if (typeof r === 'string') { if (cid === CID) { toast(r); SND.play('no') } else hostSend({ to: cid, d: { t: 'err', msg: r } }) } }
   else if (d.t === 'end') R.endTurn(B, cid);
   else if (d.t === 'auto') { B.auto[cid] = !!d.on }
+  if (!B.end && B.phase === 'party' && R.partyDone(B)) { stepT = 0; turnT = 0; R.beginEnemy(B) }
   drain(); flush();
 }
 function drain() { if (B && B.ev.length) { ui.evq = ui.evq.concat(B.ev); B.ev = [] } }
@@ -350,7 +351,8 @@ function drawFarm(t, dt) {
   for (const cid in PRES) { const p = PRES[cid]; if (cid === CID || p.s !== 'base' || now() - p.t > 6000 || !players().some(q => q.cid === cid)) continue;
     p.dx = p.dx === undefined ? p.x : p.dx + (p.x - p.dx) * Math.min(1, dt * 12); p.dy = p.dy === undefined ? p.y : p.dy + (p.y - p.dy) * Math.min(1, dt * 12);
     ctx.fillStyle = colorOf(cid); ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(p.dx, p.dy); ctx.lineTo(p.dx + 8, p.dy + 28); ctx.lineTo(p.dx + 22, p.dy + 18); ctx.closePath(); ctx.fill(); ctx.stroke();
-    label(nameOf(cid), p.dx + 40, p.dy + 50, 18, '#fff', 5, '"Noto Sans KR",sans-serif') }
+    label(nameOf(cid), p.dx + 40, p.dy + 50, 18, '#fff', 5, '"Noto Sans KR",sans-serif');
+    if (p.say && now() - p.sayT < 5000) { ctx.font = '700 20px "Noto Sans KR",sans-serif'; const w = ctx.measureText(p.say).width + 24; ctx.fillStyle = '#f6ecd4'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3; ctx.fillRect(p.dx + 20, p.dy - 44, w, 34); ctx.strokeRect(p.dx + 20, p.dy - 44, w, 34); ctx.fillStyle = '#2b2118'; ctx.textAlign = 'left'; ctx.fillText(p.say, p.dx + 32, p.dy - 20) } }
   drawFx(dt);
 }
 function farmClick(x, y) {
@@ -445,14 +447,16 @@ cv.addEventListener('pointerdown', ev => { SND.init(); if (ovOpen() || dormant) 
 cv.addEventListener('pointermove', ev => { const [x, y] = stagePt(ev); if (scr === 'base') { lastCur = [x, y]; sendCur() } let hit = false; if (scr === 'battle') hit = !!foeAt(x, y); else if (scr === 'base') hit = x < 1230 && (Math.hypot((x - STUMP[0]) / 1.25, y - STUMP[1] - 20) < 220 || sprites.some(sp => Math.hypot(x - sp.x, y - (sp.y - 36)) < 56)); cv.classList.toggle('hit', hit) });
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
+  if (e.target.id === 'chatIn') { if (e.key === 'Enter') { e.preventDefault(); chatSend() } else if (e.key === 'Escape') chatClose(); e.stopPropagation(); return }
   if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && e.target.id === 'nameIn') click('join'); if (e.key === 'Enter' && e.target.id === 'nickIn') click('nick'); return }
   if (e.key === 'Escape') { if (ui.arm != null) { ui.arm = null; updateHud() } else if (ovOpen()) openOv(''); else if (scr !== 'title') click('menu'); return }
   if (e.key === 'f' || e.key === 'F') { toggleFs(); return } if (ovOpen()) return;
+  if (e.key === 'Enter' && NET.mode !== 'solo' && scr !== 'title') { e.preventDefault(); chatOpen(); return }
   if (scr === 'base' && e.code === 'Space') { e.preventDefault(); if (!e.repeat) farmClick(STUMP[0] + (Math.random() - .5) * 200, STUMP[1] - 20 + (Math.random() - .5) * 60); return }
   if (scr !== 'battle' || !B) return;
   if (e.key >= '1' && e.key <= '4') tryAct(e.key === '1' ? 'atk' : +e.key - 2);
   else if (e.key === 'Tab') { e.preventDefault(); const m = B.heroes.filter(h => mine(h) && canAct(h)); if (m.length) { const i = m.findIndex(h => h.id === ui.sel); ui.sel = m[(i + 1) % m.length].id; ui.arm = null; updateHud() } }
-  else if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) click('endTurn') }
+  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) click('endTurn') }
   else if (e.key === 'a' || e.key === 'A') click('auto');
 });
 function toggleFs() { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen() } catch (e) { } }
@@ -471,6 +475,7 @@ function click(a, el) {
     case 'quit': location.href = '../../'; break;
     case 'settings': renderSet(); openOv('set'); break;
     case 'closeOv': openOv(''); break;
+    case 'chat': chatOpen(); break;
     case 'menu': $('#nickIn').value = myName; openOv('menu'); break;
     case 'nick': { const n = $('#nickIn').value.trim().slice(0, 10); if (!n) { toast('이름을 적어 주세요'); break } myName = n; store.set('gv2_name', n); const me = NET.players.find(p => p.cid === CID); if (me) me.name = n; if (NET.mode === 'host') { logAdd(`${n}님이 이름을 바꿨어요`); sendState() } else if (NET.mode === 'client' && NET.link) NET.link.send({ t: 'hello', name: n }); toast('이제 ' + n + '(으)로 보여요'); openOv(''); break }
     case 'toTitle': openOv(''); leaveAll(); break;
@@ -553,7 +558,7 @@ function hostTick(dt) {
       if (B.phase === 'party') {
         const gone = h => !NET.players.some(p => p.cid === h.owner), auto = B.heroes.find(h => !h.down && !h.done && h.ap > 0 && (B.auto[h.owner] || gone(h)));
         if (auto && stepT > .45) { stepT = 0; if (!R.aiAct(B, auto.id)) auto.done = true; drain(); flush() }
-        if ((B.members || []).length > 1) { turnT += dt; B.left = Math.max(0, 60 - turnT); if (B.left <= 0) B.heroes.forEach(h => h.done = true) } else B.left = null;
+        if ((B.members || []).length > 1 || NET.players.length > 1) { turnT += dt; B.left = Math.max(0, 60 - turnT); if (B.left <= 0) B.heroes.forEach(h => h.done = true) } else B.left = null;
         if (!B.end && R.partyDone(B) && stepT > .5) { stepT = 0; turnT = 0; R.beginEnemy(B); drain(); flush() }
       } else if (B.phase === 'enemy' && stepT > .62) { stepT = 0; turnT = 0; R.enemyStep(B); drain(); flush() }
       bAcc += dt; if (bAcc > .5) { bAcc = 0; flush() }
@@ -577,7 +582,7 @@ function openLink(url, h) {
 }
 
 function hostSend(o) { return NET.link ? NET.link.send(o) : false }
-function sendState(to) { if (NET.mode !== 'host') return; hostSend({ to: to || '*', d: { t: 'st', ver: VER, S, owners, players: NET.players, ex: EX, log: LOG, code: NET.code, now: now() } }) }
+function sendState(to) { if (NET.mode !== 'host') return; hostSend({ to: to || '*', d: { t: 'st', ver: VER, bid: B && !B.end ? B.bid : 0, S, owners, players: NET.players, ex: EX, log: LOG, code: NET.code, now: now() } }) }
 function srvSave() { if (NET.mode === 'host' && S && NET.raw && !dormant) NET.raw.send({ save: S }) }
 function remote(a, d) { if (!NET.link || !NET.link.send({ t: 'do', a, d: d || {} })) toast('서버와 연결되지 않았어요') }
 // 리더는 {to,d} 그대로, 나머지는 리더에게 보내는 것으로 감싼다
@@ -609,6 +614,7 @@ function enterRoom(code, o) {
         else if (m.leader !== was) NET.link.send({ t: 'hello', name: myName });
         return }
       if (m.t === 'from' && m.d && (m.d.t === 'cur' || m.d.t === 'tap')) { onPresence(m.cid, m.d); return }
+      if (m.t === 'from' && m.d && m.d.t === 'say') { chatAdd(m.cid, m.d.x); return }
       if (m.t === 'from') { if (NET.mode === 'host') onHostData(m.cid, m.d); else if (m.cid === NET.leader) onLeaderMsg(m.d) }
     },
     onclose(e) {
@@ -641,23 +647,26 @@ function onHostData(cid, d) {
   else if (['buy', 'upg', 'lv', 'pet', 'gold'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
   else if (d.t === 'claim') { claim(cid, String(d.hero)); if (scr === 'prep') renderPrep(); sendState() }
   else if (d.t === 'act' || d.t === 'end' || d.t === 'auto') hostBattle(d, cid);
-  else if (d.t === 'ver') { if (String(d.v) > VER) { $('#newVer').classList.remove('hidden'); toast('새 판이 올라왔어요. 새로고침해 주세요') } }
+  else if (d.t === 'ver') { if (String(d.v) > VER) { $('#newVer').classList.remove('hidden'); toast('새 판이 올라왔어요. 새로고침해 주세요'); if (NET.peers.length > 1 && NET.raw && NET.raw.ws) { save(); srvSave(); sendState(); if (B && !B.end) hostSend({ to: '*', d: { t: 'b', B, ev: [] } }); setTimeout(() => { try { NET.raw.ws.close() } catch (e) { } }, 400) } } }
   else if (d.t === 'ex') exDo(cid, d);
   else if (d.t === 'node') { const r = R.openNode(S, String(d.id)); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }); else { logAdd(`${nameOf(cid)}님이 계획판 쪽지를 열었어요`); save(); sendState() } }
 }
 // 리더가 보내 준 것
 // 판이 서로 다르면 알린다. 계산을 맡은 쪽이 옛 판이면 원정 같은 새 기능이 통하지 않는다
-let verSaid = '';
+let verSaid = '', lastSt = 0, bAt = 0, noteVer = '', noteStall = '';
+function showNote() { const el = $('#verNote'), x = noteStall || noteVer; el.textContent = x; el.classList.toggle('hidden', !x) }
 function verCheck(v) {
-  const el = $('#verNote'); if (v === VER) { el.classList.add('hidden'); return }
-  if (v && v > VER) { $('#newVer').classList.remove('hidden'); el.classList.add('hidden'); return }
-  el.textContent = `농장을 돌리고 있는 ${nameOf(NET.leader)}님의 화면이 옛 판이에요. 그분이 새로고침해야 원정과 새 기능이 돼요.`; el.classList.remove('hidden');
-  if (verSaid !== NET.leader && NET.link) { verSaid = NET.leader; NET.link.send({ t: 'ver', v: VER }); NET.link.send({ t: 'hello', name: '새로고침해주세요' }); setTimeout(() => { if (NET.link && NET.mode === 'client') NET.link.send({ t: 'hello', name: myName }) }, 6000) }
+  if (v === VER) noteVer = ''; else if (v && v > VER) { noteVer = ''; $('#newVer').classList.remove('hidden') }
+  else { noteVer = `농장을 돌리고 있는 ${nameOf(NET.leader)}님의 화면이 옛 판이에요. 그분이 새로고침하면 좋아요.`;
+    if (verSaid !== NET.leader && NET.link) { verSaid = NET.leader; NET.link.send({ t: 'ver', v: VER }) } }
+  showNote();
 }
+// 계산을 맡은 화면에서 소식이 끊기면 알린다
+function stallCheck() { const x = lastSt && now() - lastSt > 8000 && !NET.lost ? `농장을 돌리고 있는 ${nameOf(NET.leader)}님의 화면이 응답하지 않아요. 그분이 화면을 닫으면 다른 사람이 이어받아요.` : ''; if (x !== noteStall) { noteStall = x; showNote() } }
 function onLeaderMsg(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'st') { verCheck(m.ver); const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; owners = m.owners || {}; EX = m.ex || null; LOG = m.log || []; if (first) go('base'); else syncScreen(); if (scr === 'board') renderBoard() }
-  else if (m.t === 'b') { B = m.B; if (scr === 'battle') { fx(m.ev || []); updateHud() } syncScreen() }
+  if (m.t === 'st') { verCheck(m.ver); const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; lastSt = now(); owners = m.owners || {}; EX = m.ex || null; LOG = m.log || []; if (m.bid !== undefined && B && !B.end && m.bid !== B.bid && now() - bAt > 3000) B = null; if (first) go('base'); else syncScreen(); if (scr === 'board') renderBoard() }
+  else if (m.t === 'b') { B = m.B; bAt = now(); lastSt = now(); if (scr === 'battle') { fx(m.ev || []); updateHud() } syncScreen() }
   else if (m.t === 'res') onRes(m.out);
   else if (m.t === 'goldfx') goldFx(m.r); else if (m.t === 'petfx') petFx(m.i, m.got);
   else if (m.t === 'err') { toast(m.msg); SND.play('no') }
@@ -669,7 +678,14 @@ function onPresence(cid, d) {
   const p = PRES[cid] || (PRES[cid] = { x: 600, y: 700 }); p.x = +d.x || 0; p.y = +d.y || 0; p.t = now(); if (d.t === 'cur') p.s = String(d.s || 'base');
   if (d.t === 'tap' && scr === 'base') { num(d.c ? '+!' : '+', p.x, p.y - 20, d.c ? 46 : 30, colorOf(cid)); squash = Math.max(squash, .6); SND.play('hit', 90) }
 }
-function netReset() { $('#verNote').classList.add('hidden'); verSaid = ''; EX = null; LOG = []; PRES = {}; NET.mode = 'solo'; NET.link = null; NET.raw = null; NET.code = null; NET.lost = false; NET.leader = null; NET.peers = []; NET.players = []; RS = null }
+let CHAT = [], sayAt = 0;
+function chatAdd(cid, x) { x = String(x || '').slice(0, 80).trim(); if (!x) return; CHAT.push({ t: now(), cid, name: nameOf(cid), color: colorOf(cid), x }); if (CHAT.length > 8) CHAT.shift(); const p = PRES[cid]; if (p) { p.say = x; p.sayT = now() } if (cid !== CID) SND.play('click', 200); renderChat() }
+function renderChat() { const t = now(), h = CHAT.filter(c => t - c.t < 60000).map(c => `<div><b style="color:${c.color}">${esc(c.name)}</b> ${esc(c.x)}</div>`).join(''); const el = $('#chatLog'); if (el.innerHTML !== h) el.innerHTML = h; $('#chat').classList.toggle('hidden', scr === 'title' || NET.mode === 'solo') }
+setInterval(renderChat, 2000);
+function chatOpen() { if (NET.mode === 'solo' || scr === 'title') return; const i = $('#chatIn'); i.classList.remove('hidden'); $('#chatHint').classList.add('hidden'); i.value = ''; i.focus() }
+function chatClose() { const i = $('#chatIn'); i.blur(); i.classList.add('hidden'); $('#chatHint').classList.remove('hidden') }
+function chatSend() { const i = $('#chatIn'), x = i.value.trim().slice(0, 80); chatClose(); if (!x) return; const t = now(); if (t - sayAt < 700) { toast('조금 천천히 보내 주세요'); return } sayAt = t; if (NET.raw && NET.raw.send({ to: '*', d: { t: 'say', x } })) chatAdd(CID, x); else toast('서버와 연결되지 않았어요') }
+function netReset() { CHAT = []; noteVer = ''; noteStall = ''; lastSt = 0; showNote(); verSaid = ''; EX = null; LOG = []; PRES = {}; NET.mode = 'solo'; NET.link = null; NET.raw = null; NET.code = null; NET.lost = false; NET.leader = null; NET.peers = []; NET.players = []; RS = null }
 function backToTitle() { try { NET.raw && NET.raw.close() } catch (e) { } netReset(); B = null; owners = {}; S = null; slot = -1; show('title') }
 function leaveAll() { save(); srvSave(); const l = NET.raw; setTimeout(() => { try { l && l.close() } catch (e) { } }, 200); netReset(); B = null; owners = {}; S = null; slot = -1; go('title') }
 
@@ -688,11 +704,17 @@ addEventListener('pagehide', () => { save(); srvSave() }); document.addEventList
 let farmAcc = 0;
 function frame(t) {
   const dt = Math.min(.25, (t - lastT) / 1000); lastT = t;
-  if (!dormant) { if (!isClient()) hostTick(dt); else if (RS && RS.S) { const x = R.mps(RS.S, hostNow()) * dt; RS.S.mush += x; RS.S.total += x } }
   if (scr === 'title') drawTitle(t); else if (scr === 'battle') drawBattle(t, dt); else if (scr === 'base') { ctx.save(); if (shake > 0 && SET.shake) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake = Math.max(0, shake - dt * 60) } drawFarm(t, dt); ctx.restore() } else ctx.clearRect(0, 0, 1920, 1080);
   if (scr === 'base') { farmAcc += dt; if (farmAcc > .12) { farmAcc = 0; renderFarm() } }
   tickTally(); requestAnimationFrame(frame);
 }
+// 계산은 화면과 따로 돈다. 탭을 가리거나 창을 내려도 농장과 전투가 멈추지 않게 워커 시계를 쓴다
+let logicT = performance.now();
+function logic() {
+  const t = performance.now(), dt = (t - logicT) / 1000; logicT = t; if (dt <= 0 || dormant) return;
+  if (!isClient()) hostTick(Math.min(dt, 3600)); else if (RS && RS.S) { const x = R.mps(RS.S, hostNow()) * Math.min(dt, 5); RS.S.mush += x; RS.S.total += x; stallCheck() }
+}
+try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},100)'], { type: 'text/javascript' }))); w.onmessage = logic; w.onerror = () => setInterval(logic, 100) } catch (e) { setInterval(logic, 100) }
 show('title'); requestAnimationFrame(frame);
 // ?host=CODE : 고른 저장을 그 방 코드로 연다 (쓰던 방 코드를 이어 가려는 방장용)
 var WANT_HOST = (new URLSearchParams(location.search).get('host') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (WANT_HOST.length !== 4) WANT_HOST = ''; else { $('#slots').classList.remove('hidden'); setTimeout(() => toast('방 ' + WANT_HOST + '으로 열 농장을 골라 주세요'), 300) }
