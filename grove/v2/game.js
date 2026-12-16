@@ -688,5 +688,5 @@ var WANT_HOST = (new URLSearchParams(location.search).get('host') || '').toUpper
 var WANT_ROOM = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (WANT_ROOM.length !== 4) WANT_ROOM = '';
 
 /* ---------- 새 판이 올라오면 알린다 ---------- */
-const VER = '20261216-220104';
+const VER = '20261216-221756';
 setInterval(() => { fetch('ver.txt?' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => { v = v.trim(); if (v && v !== VER) $('#newVer').classList.remove('hidden') }).catch(() => { }) }, 60000);
