@@ -690,11 +690,11 @@ function renderRoom(force){
       <ul class="help"><li>방을 열면 지금 내 숲에 친구가 들어와요. 친구가 누른 햇살과 부른 친구도 모두 내 숲에 쌓여요.</li><li>친구 숲에 놀러 간 동안 내 숲은 쉬면서 햇살을 절반 속도로 모아요.</li></ul>`;
   }else{
     const host=NET.mode==='host';
-    const link=`${location.origin}${location.pathname}?room=${NET.code}`;
+    const link=`${location.origin}${location.pathname.replace(/grove\/(index\.html)?$/,'')}?game=grove&room=${NET.code}`;
     h=`<div class="panelHead"><h3>${host?'내 숲에 친구 부르기':'친구 숲에 놀러 왔어요'}</h3><span class="sub">${list.length} / 4명</span></div>
       <div class="roomBox"><div class="sub">방 코드</div><div class="code">${esc(NET.code||'')}</div>
       <div class="btnRow"><button class="btn small" data-act="copy" data-link="${esc(link)}">초대 링크 복사</button><button class="btn small" data-act="leave">${host?'방 닫기':'내 숲으로 돌아가기'}</button></div>
-      ${NET.replaced?'<p class="sub" style="color:var(--accent2)">다른 곳에서 같은 자리로 접속 중이에요.</p><div class="btnRow"><button class="btn small pri" data-act="reconnect">여기서 다시 접속</button></div>':NET.lost?'<p class="sub" style="color:var(--accent2)">연결이 끊겨 다시 붙는 중이에요…</p>':''}</div>
+      ${NET.replaced?'<p class="sub" style="color:var(--accent2)">'+(NET.replaced==='nohost'?'방장이 지금 방에 없어요.':'다른 곳에서 같은 자리로 접속 중이에요.')+'</p><div class="btnRow"><button class="btn small pri" data-act="reconnect">여기서 다시 접속</button></div>':NET.lost?'<p class="sub" style="color:var(--accent2)">연결이 끊겨 다시 붙는 중이에요…</p>':''}</div>
       <div style="margin-top:14px">${me}</div>`;
   }
   $('#p-room').innerHTML=h;
@@ -738,7 +738,7 @@ function broadcast(){hostSend({to:'*',d:snapshot()})}
 function setStatus(){
   const s=$('#status');
   if(NET.mode==='solo'){s.textContent='';s.classList.remove('warn');return}
-  s.textContent=NET.replaced?'다른 곳에서 접속 중':NET.lost?'다시 연결하는 중…':`방 ${NET.code} · ${curP().length}명`;
+  s.textContent=NET.replaced==='nohost'?'방장을 기다리는 중':NET.replaced?'다른 곳에서 접속 중':NET.lost?'다시 연결하는 중…':`방 ${NET.code} · ${curP().length}명`;
   s.classList.toggle('warn',!!(NET.replaced||NET.lost));
 }
 
@@ -850,8 +850,7 @@ function joinRoom(code){
       if(e.code===4000&&joined){NET.replaced='client';setStatus();renderRoom(true);toast('다른 탭이나 기기에서 같은 자리로 접속해서, 이 화면은 연결을 넘겼어요');return false}
       if(rejected)return false;
       if(e.code===4002){if(joined){toast('방에서 나가게 됐어요');backHome()}return false}
-      if(e.code===4004&&joined)return true;
-      if(e.code===4004){return false}
+      if(e.code===4004){if(joined){NET.replaced='nohost';NET.lost=false;setStatus();renderRoom(true);toast('방장이 자리를 비워서 연결을 멈췄어요')}return false}
       if(!joined){toast('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');return false}
       if(!NET.lost){NET.lost=true;setStatus();renderRoom(true)}
       return true;
