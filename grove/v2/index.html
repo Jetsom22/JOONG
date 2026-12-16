@@ -61,8 +61,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 .slot h3{margin:0 0 14px;font:400 40px var(--disp)}
 .slot p{margin:6px 0;font-size:21px;color:var(--muted)}
 .slot .del{position:absolute;right:18px;bottom:18px;font:700 16px var(--label);color:var(--accent);padding:8px 10px}
-#joinBox{left:700px;top:520px;width:720px;height:300px;padding:40px}
-#joinBox input,#nameIn{font:400 64px var(--disp);width:300px;height:96px;text-align:center;letter-spacing:12px;text-transform:uppercase;border:0;background:var(--surface2);color:var(--ink);outline:none;box-shadow:inset 4px 4px 0 rgba(0,0,0,.15)}
+#codeIn,#nameIn{font:400 64px var(--disp);width:300px;height:96px;text-align:center;letter-spacing:12px;text-transform:uppercase;border:0;background:var(--surface2);color:var(--ink);outline:none;box-shadow:inset 4px 4px 0 rgba(0,0,0,.15)}
 #nameIn{font:700 28px var(--label);letter-spacing:0;text-transform:none;width:300px;height:64px}
 
 /* 공통 위쪽 띠 */
@@ -260,31 +259,25 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 
   <section class="scr" id="s-title">
     <div id="logo" class="disp">덩굴 너머</div>
-    <div id="logoSub">버섯과 소동물을 키워 덩굴 너머로 나아가는 이야기</div>
+    <div id="logoSub">내 캐릭터와 버섯 농장을 키워 친구와 덩굴 너머로</div>
     <div id="titleMenu">
       <button class="btn paper disp" data-act="continue" id="tContinue">이어하기</button>
       <button class="btn paper disp" data-act="slots">새 게임 · 불러오기</button>
-      <button class="btn paper disp" data-act="joinOpen">함께하기</button>
       <button class="btn paper disp" data-act="settings">설정</button>
       <button class="btn paper disp" data-act="quit">나가기</button>
     </div>
     <div id="slots" class="hidden"></div>
-    <div id="joinBox" class="paper hidden">
-      <div style="font:700 24px var(--label);margin-bottom:18px">친구에게 받은 방 코드를 넣어 주세요</div>
-      <div style="display:flex;gap:20px;align-items:center"><input id="codeIn" maxlength="4" autocomplete="off" spellcheck="false"><button class="btn hot disp" data-act="join" style="width:260px;height:96px;font-size:44px">들어가기</button></div>
-      <div style="display:flex;gap:20px;align-items:center;margin-top:22px"><span style="font:700 22px var(--label)">내 이름</span><input id="nameIn" maxlength="10"></div>
-    </div>
     <div id="titleVer">미리보기 · 작업 중인 판</div>
   </section>
 
   <section class="scr" id="s-base" style="pointer-events:none">
     <div id="farmCount" class="paper"><div class="n"><svg viewBox="0 0 64 64"><path d="M6 34 C6 14 58 14 58 34 C50 40 14 40 6 34Z" fill="#c8432a" stroke="#2b2118" stroke-width="3"/><circle cx="22" cy="26" r="5" fill="#f6ecd4"/><circle cx="40" cy="24" r="4" fill="#f6ecd4"/><rect x="24" y="36" width="16" height="22" rx="6" fill="#f6ecd4" stroke="#2b2118" stroke-width="3"/></svg><span id="mushNum">0</span></div><div class="r" id="mushRate"></div></div>
-    <div id="farmBuffs"></div><div id="farmPlayers"></div>
+    <div id="farmBuffs"></div>
     <div id="farmHint" class="paper thin hidden">버섯 그루터기를 눌러 버섯을 따 보세요</div>
     <div class="roomTag paper hidden" id="roomTag"></div>
     <button class="btn wood disp menuBtn" data-act="menu" style="pointer-events:auto">메뉴 <span class="key">Esc</span></button>
     <div id="shop" class="paper" style="pointer-events:auto">
-      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button></div>
+      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">캐릭터<i class="dot hidden" id="heroDot"></i></button></div>
       <div id="qty"><button data-act="qty" data-q="1" class="on">1</button><button data-act="qty" data-q="10">10</button><button data-act="qty" data-q="max">최대</button></div>
       <div id="shopList"></div>
     </div>
@@ -292,9 +285,8 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
       <button class="btn hot disp" id="stageBtn" data-act="prep" data-kind="stage"></button>
       <button class="btn wood disp" id="raidBtn" data-act="prep" data-kind="raid">레이드</button>
       <button class="btn wood disp" data-act="board">계획판</button>
-      <button class="btn wood disp" id="coopBtn" data-act="host">친구 부르기</button>
+      <button class="btn wood disp" id="coopBtn" data-act="party">파티</button>
     </div>
-    <div id="farmRo" class="hidden">친구의 농장이에요. 함께 누르고 함께 키워요</div>
   </section>
 
   <section class="scr" id="s-prep">
@@ -342,7 +334,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
     <div class="setRow"><span>효과음</span><input type="range" id="volIn" min="0" max="100"></div>
     <div class="setRow"><span>화면 흔들림</span><button class="tog" id="shakeTog" data-act="shake"></button></div>
     <div class="setRow"><span>전체 화면 <span class="key">F</span></span><button class="tog" id="fsTog" data-act="fs"></button></div>
-    <p style="font-size:19px;color:var(--muted)">행동 1 2 3 4 · 영웅 바꾸기 Tab · 턴 끝 Space · 자동 A · 메뉴 Esc</p>
+    <p style="font-size:19px;color:var(--muted)">행동 1 2 3 4 · 턴 끝 Space · 자동 A · 메뉴 Esc</p>
     <button class="btn hot disp" data-act="closeOv">닫기</button></div></div>
   <div class="ov" id="ov-msg"><div class="sheet paper" id="msgSheet"></div></div>
 

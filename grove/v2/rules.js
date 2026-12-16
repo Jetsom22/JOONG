@@ -1,4 +1,4 @@
-/* 덩굴 너머 · 규칙 (M1.5: 버섯 농장 클리커 + 턴제 스테이지 + 레이드)
+/* 덩굴 너머 · 규칙 (M1.6: 각자 캐릭터 하나와 자기 농장, 파티 스테이지와 레이드)
    브라우저(window.RULES)와 node 시뮬레이터가 같은 파일을 쓴다. 화면·소리·네트워크는 모른다. */
 (function (root) {
   'use strict';
@@ -24,7 +24,7 @@
   [[3e4, 1], [1e6, 1], [3e7, 2], [1e9, 2]]
     .forEach(([c, p], k) => UPGRADES.push({ id: `r${k}`, kind: 'res', pct: p, icon: 'note', name: `포자 바람 ${k + 1}`, desc: `누를 때마다 초당 수확의 ${p}%를 더 받음`, cost: c, req: S => S.total >= c * 0.4 }));
   const UPG = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
-  const CRIT_P = 0.06, CRIT_X = 7, CHORUS_WINDOW = 2000, PET_CD = 12000;
+  const CRIT_P = 0.06, CRIT_X = 7, PET_CD = 12000;
 
   /* ================= 영웅 (턴제) ================= */
   // ap: 드는 행동력, cd: 다시 쓰기까지 턴, tg: 대상 (foe 적 / ally 동료 / down 쓰러진 동료 / none)
@@ -41,16 +41,16 @@
       { id: 'vital', name: '급소 찌르기', ap: 2, cd: 1, tg: 'foe', desc: '공격력 3배 피해. 대상의 체력이 절반 아래면 2배 더' },
       { id: 'dust', name: '날개 가루', ap: 1, cd: 3, tg: 'none', desc: '뒤에서 쏘는 적을 모두 기절시키고 동료의 둔화를 푼다' },
       { id: 'dance', name: '그림자 춤', ap: 1, cd: 4, tg: 'none', desc: '2턴 동안 치명타 +40%, 다음에 받는 공격 한 번을 피한다' }] },
-    annaeyang: { name: '안내양', cls: '약초사', role: '지원', row: 'back', hp: 36, atk: 4, melee: false, skills: [
-      { id: 'poultice', name: '약초 찜질', ap: 1, cd: 0, tg: 'ally', desc: '동료 한 명의 체력을 30% 회복한다' },
+    annaeyang: { name: '안내양', cls: '약초사', role: '지원', row: 'back', hp: 38, atk: 5, melee: false, skills: [
+      { id: 'poultice', name: '약초 찜질', ap: 1, cd: 0, tg: 'ally', desc: '나나 동료 한 명의 체력을 30% 회복한다' },
       { id: 'bell', name: '방울 소리', ap: 2, cd: 3, tg: 'none', desc: '모두의 체력을 20% 회복하고 묶임과 둔화를 푼다' },
-      { id: 'wake', name: '깨우기', ap: 3, cd: 5, tg: 'down', desc: '쓰러진 동료를 체력 절반으로 일으킨다' }] },
+      { id: 'wake', name: '깨우기', ap: 2, cd: 5, tg: 'none', desc: '쓰러진 동료를 모두 체력 절반으로 일으킨다. 쓰러진 동료가 없으면 내 체력을 50% 회복한다' }] },
     meril: { name: '메릴', cls: '주술사', role: '제어', row: 'back', hp: 32, atk: 6, melee: false, skills: [
       { id: 'tide', name: '달빛 파도', ap: 2, cd: 1, tg: 'none', desc: '모든 적에게 공격력의 120% 피해' },
       { id: 'mist', name: '물안개', ap: 1, cd: 3, tg: 'none', desc: '모든 적의 이번 공격 피해를 40% 줄인다' },
       { id: 'fullmoon', name: '보름달', ap: 2, cd: 5, tg: 'none', desc: '2턴 동안 모든 동료의 피해 +40%' }] },
   };
-  const HERO_IDS = Object.keys(HEROES), DEFAULT_PARTY = ['annaeyang', 'meril', 'hipsel', 'hanato'];
+  const HERO_IDS = Object.keys(HEROES), MERC_ORDER = ['hipsel', 'annaeyang', 'hanato', 'meril', 'luna'];
   const LV_GROW = 1.12, lvMult = lv => LV_GROW ** (lv - 1), lvCost = lv => Math.floor(30 * 1.55 ** (lv - 1));
   const AP = 3;
 
@@ -75,33 +75,32 @@
     return out;
   }
   const raidScale = lv => 4 + 5 * lv;                    // 레이드 Lv에 맞는 스테이지 세기
-  const raidHp = lv => Math.round(FOES.ivy.hp * sHp(raidScale(lv)) * 4);
+  const RAID_HP = 3, raidHp = lv => Math.round(FOES.ivy.hp * sHp(raidScale(lv)) * RAID_HP);
 
   /* ================= 계획판 ================= */
   const NODES = [
     { id: 'a1', col: 0, row: 0, name: '기본 공격 +25%', cost: 1 }, { id: 'a2', col: 0, row: 1, name: '치명타 +6%', cost: 2 }, { id: 'a3', col: 0, row: 2, name: '스킬 피해 +30%', cost: 3 },
     { id: 's1', col: 1, row: 0, name: '랜턴 +2턴', cost: 1 }, { id: 's2', col: 1, row: 1, name: '영웅 체력 +20%', cost: 2 }, { id: 's3', col: 1, row: 2, name: '첫 턴 행동력 +1', cost: 3 },
     { id: 'g1', col: 2, row: 0, name: '버섯 수확 +25%', cost: 1 }, { id: 'g2', col: 2, row: 1, name: '누르기 수확 +50%', cost: 2 }, { id: 'g3', col: 2, row: 2, name: '쉬는 동안에도 온전히 수확', cost: 3 },
-    { id: 'c1', col: 3, row: 0, name: '협공 피해 +10%', cost: 1 }, { id: 'c2', col: 3, row: 1, name: '합창 보너스 +15%', cost: 2 }, { id: 'c3', col: 3, row: 2, name: '레이드 피해 +25%', cost: 3 },
+    { id: 'c1', col: 3, row: 0, name: '협공 피해 +10%', cost: 1 }, { id: 'c2', col: 3, row: 1, name: '파티 보상 +20%', cost: 2 }, { id: 'c3', col: 3, row: 2, name: '레이드 피해 +25%', cost: 3 },
   ];
   const NODE = Object.fromEntries(NODES.map(n => [n.id, n])), NODE_COLS = ['공격', '생존', '농장', '협동'];
   const has = (S, id) => S.nodes.includes(id);
   function nodeOpen(S, id) { const n = NODE[id]; if (has(S, id)) return false; if (n.row === 0) return true; return has(S, NODES.find(m => m.col === n.col && m.row === n.row - 1).id) }
 
   /* ================= 저장본 ================= */
-  function fresh(now) {
-    return { v: 3, mush: 0, total: 0, medals: 0, gens: GENS.map(() => 0), upg: [], nodes: [], heroes: Object.fromEntries(HERO_IDS.map(h => [h, { lv: 1 }])), party: DEFAULT_PARTY.slice(),
-      stage: 0, raid: { lv: 0, hp: raidHp(0) }, gold: null, nextGold: now + 50000, clickUntil: 0, prodUntil: 0, pets: {},
+  function fresh(now, hero) {
+    return { v: 4, hero: HEROES[hero] ? hero : 'hanato', lv: 1, mush: 0, total: 0, medals: 0, gens: GENS.map(() => 0), upg: [], nodes: [],
+      stage: 0, raid: { lv: 0 }, gold: null, nextGold: now + 50000, clickUntil: 0, prodUntil: 0, pets: {},
       stats: { clicks: 0, golds: 0, pets: 0, wins: 0, started: now }, saved: now };
   }
   function fix(S, now) {
-    if (!S || S.v !== 3) return fresh(now);
-    const F = fresh(now); for (const k in F) if (S[k] === undefined) S[k] = F[k];
+    if (!S || S.v !== 4 || !HEROES[S.hero]) return null;
+    const F = fresh(now, S.hero); for (const k in F) if (S[k] === undefined) S[k] = F[k];
     while (S.gens.length < GENS.length) S.gens.push(0);
     S.upg = (S.upg || []).filter(id => UPG[id]); S.nodes = (S.nodes || []).filter(id => NODE[id]);
-    S.heroes = Object.assign(F.heroes, S.heroes); S.stats = Object.assign(F.stats, S.stats); S.raid = Object.assign(F.raid, S.raid);
-    if (!Array.isArray(S.party) || S.party.length !== 4 || S.party.some(h => !HEROES[h]) || new Set(S.party).size !== 4) S.party = DEFAULT_PARTY.slice();
-    ['mush', 'total', 'medals', 'stage'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 });
+    S.stats = Object.assign(F.stats, S.stats); S.raid = { lv: Math.max(0, (S.raid && S.raid.lv) | 0) };
+    ['mush', 'total', 'medals', 'stage'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 }); S.lv = Math.max(1, S.lv | 0);
     S.gold = null; if (S.nextGold < now) S.nextGold = now + 20000 + rand() * 30000;
     return S;
   }
@@ -114,8 +113,7 @@
   function baseMps(S) { let s = 0; for (let i = 0; i < GENS.length; i++) s += S.gens[i] * genRate(S, i); return s }
   const mps = (S, now) => baseMps(S) * (S.prodUntil > now ? 5 : 1);
   const resPct = S => S.upg.reduce((s, id) => s + (UPG[id].kind === 'res' ? UPG[id].pct : 0), 0) / 100;
-  const chorusMult = (S, n) => 1 + (0.25 + (has(S, 'c2') ? 0.15 : 0)) * Math.max(0, n - 1);
-  function clickValue(S, now, n) { return ((2 ** countU(S, 'click')) * globalMult(S) * (has(S, 'g2') ? 1.5 : 1) + baseMps(S) * resPct(S)) * chorusMult(S, n || 1) * (S.clickUntil > now ? 10 : 1) }
+  function clickValue(S, now) { return ((2 ** countU(S, 'click')) * globalMult(S) * (has(S, 'g2') ? 1.5 : 1) + baseMps(S) * resPct(S)) * (S.clickUntil > now ? 10 : 1) }
   function earn(S, x) { S.mush += x; S.total += x }
   function farmTick(S, now, dt) {
     if (dt > 0) earn(S, mps(S, now) * dt);
@@ -123,7 +121,7 @@
     if (!S.gold && now >= S.nextGold) { S.gold = { id: Math.floor(rand() * 1e9), x: 0.2 + rand() * 0.6, y: 0.55 + rand() * 0.25, until: now + 12000 }; S.nextGold = now + 70000 + rand() * 70000; return 'gold' }
     return null;
   }
-  function clicks(S, now, n, c, chorusN) { const v = clickValue(S, now, chorusN), got = v * (n - c) + v * CRIT_X * c; earn(S, got); S.stats.clicks += n; return got }
+  function clicks(S, now, n, c) { const v = clickValue(S, now), got = v * (n - c) + v * CRIT_X * c; earn(S, got); S.stats.clicks += n; return got }
   const genCost = (i, own, q) => { const c = GENS[i].cost * GROW ** own; return q === 1 ? c : c * (GROW ** q - 1) / (GROW - 1) };
   function maxBuy(i, own, money) { const c = GENS[i].cost * GROW ** own; return money < c ? 0 : Math.max(1, Math.floor(Math.log(money * (GROW - 1) / c + 1) / Math.log(GROW))) }
   function buyGen(S, i, q) {
@@ -132,7 +130,7 @@
     S.mush -= c; S.gens[i] += q; return { q };
   }
   function buyUpg(S, id) { const u = UPG[id]; if (!u || hasU(S, id)) return '이미 샀어요'; if (!u.req(S)) return '아직 열리지 않았어요'; if (S.mush < u.cost) return '버섯이 모자라요'; S.mush -= u.cost; S.upg.push(id); return { u } }
-  function lvHero(S, id) { const H = S.heroes[id]; if (!H) return '없는 영웅이에요'; const c = lvCost(H.lv); if (S.mush < c) return '버섯이 모자라요'; S.mush -= c; H.lv++; return { lv: H.lv } }
+  function lvHero(S) { const c = lvCost(S.lv); if (S.mush < c) return '버섯이 모자라요'; S.mush -= c; S.lv++; return { lv: S.lv } }
   function pet(S, now, i) { if (!(S.gens[i] > 0) || GENS[i].kind !== 'a') return null; if ((S.pets[i] || 0) > now) return null; S.pets[i] = now + PET_CD; const got = Math.max(clickValue(S, now, 1) * 8, genRate(S, i) * S.gens[i] * 6); earn(S, got); S.stats.pets++; return { got } }
   function pickGold(S, now, id) {
     if (!S.gold || S.gold.id !== id) return null; S.gold = null; S.stats.golds++;
@@ -143,26 +141,35 @@
   }
   function offline(S, now) { const sec = Math.min(8 * 3600, Math.max(0, (now - (S.saved || now)) / 1000)); if (sec < 60) return null; const amt = baseMps(S) * sec * (has(S, 'g3') ? 1 : 0.5); if (amt > 0) earn(S, amt); return amt > 0 ? { sec, amt } : null }
   function openNode(S, id) { if (!NODE[id] || !nodeOpen(S, id)) return '아직 열 수 없어요'; if (S.medals < NODE[id].cost) return '훈장이 모자라요'; S.medals -= NODE[id].cost; S.nodes.push(id); return { id } }
-  function setParty(S, slot, hero) { if (!HEROES[hero] || !(slot >= 0 && slot < 4)) return '잘못된 자리예요'; const cur = S.party.indexOf(hero); if (cur >= 0) S.party[cur] = S.party[slot]; S.party[slot] = hero; return true }
-  const lanternMax = (S, kind) => (kind === 'raid' ? 8 : 10) + (has(S, 's1') ? 2 : 0);
   const raidOpen = S => S.stage >= 5;
+  // 파티에 내놓는 내 캐릭터 정보
+  const me = (S, cid, name) => ({ cid, name, ch: S.hero, lv: S.lv, nodes: S.nodes.slice(), stage: S.stage, raidLv: S.raid.lv });
+  const unitMod = nodes => { const h = id => nodes.includes(id); return { basic: h('a1') ? 1.25 : 1, crit: 0.05 + (h('a2') ? 0.06 : 0), skill: h('a3') ? 1.3 : 1, flank: 0.15 + (h('c1') ? 0.1 : 0), raid: h('c3') ? 1.25 : 1, hp: h('s2') ? 1.2 : 1, ap: h('s3') ? 1 : 0 } };
+  // 사람 수에 맞춘 적의 세기 (스테이지). 레이드는 늘 넷이 싸운다
+  const P_HP = [0, 0.34, 0.56, 0.78, 1], P_ATK = [0, 0.42, 0.62, 0.82, 1], P_CAP = [0, 3, 4, 5, 5];
 
   /* ================= 턴제 전투 ================= */
-  function startBattle(S, kind, owners, hostCid) {
-    const n = kind === 'raid' ? raidScale(S.raid.lv) : S.stage + 1;
-    const B = { kind, n, lv: S.raid.lv, turn: 1, phase: 'party', lantern: lanternMax(S, kind), lmax: lanternMax(S, kind), heroes: [], foes: [], q: [], ev: [], nid: 1, ei: 0, dealt: 0, end: null, auto: {},
-      mod: { basic: has(S, 'a1') ? 1.25 : 1, crit: 0.05 + (has(S, 'a2') ? 0.06 : 0), skill: has(S, 'a3') ? 1.3 : 1, flank: 0.15 + (has(S, 'c1') ? 0.1 : 0), raid: has(S, 'c3') ? 1.25 : 1 } };
-    S.party.forEach((id, slot) => { const H = HEROES[id], lv = S.heroes[id].lv, mhp = Math.round(H.hp * lvMult(lv) * (has(S, 's2') ? 1.2 : 1));
-      B.heroes.push({ id, slot, lv, hp: mhp, mhp, atk: H.atk * lvMult(lv), ap: AP + (has(S, 's3') ? 1 : 0), cd: [0, 0, 0], down: 0, bind: 0, slow: 0, buf: {}, owner: (owners && owners[id]) || hostCid || null, done: false }) });
-    const list = kind === 'raid' ? ['ivy'] : stageFoes(n);
-    list.forEach(t => B.foes.length < 5 ? spawn(B, t, S) : B.q.push(t));
+  // members: [{cid,name,ch,lv,nodes}] 1~4명. kind 'stage'면 n은 스테이지 번호, 'raid'면 레이드 Lv(0부터)
+  function startBattle(kind, n, members) {
+    members = members.slice(0, 4); const raid = kind === 'raid', lv = raid ? n : 0, P = members.length;
+    const lmax = (raid ? 12 : 10) + (members.some(m => (m.nodes || []).includes('s1')) ? 2 : 0);
+    const B = { bid: Math.floor(rand() * 1e9), kind, n: raid ? raidScale(lv) : n, lv, P, turn: 1, phase: 'party', lantern: lmax, lmax, heroes: [], foes: [], q: [], ev: [], nid: 1, ei: 0, dealt: 0, end: null, auto: {},
+      hpM: raid ? 1 : P_HP[P], atkM: raid ? 1 : P_ATK[P], cap: raid ? 5 : P_CAP[P] };
+    const units = members.map(m => ({ ch: HEROES[m.ch] ? m.ch : 'hanato', lv: Math.max(1, m.lv | 0), nodes: m.nodes || [], owner: m.cid, name: m.name || '', merc: false }));
+    if (raid && units.length < 4) { const avg = Math.max(1, Math.round(units.reduce((s, u) => s + u.lv, 0) / units.length)); for (const ch of MERC_ORDER) { if (units.length >= 4) break; if (!units.some(u => u.ch === ch)) units.push({ ch, lv: avg, nodes: [], owner: null, name: '용병', merc: true }) } }
+    // 앞줄(자리 2,3)과 뒷줄(자리 0,1)에 세운다
+    const fr = units.filter(u => HEROES[u.ch].row === 'front'), bk = units.filter(u => HEROES[u.ch].row !== 'front'), seat = [null, null, null, null];
+    fr.forEach(u => { const k = [3, 2, 1, 0].find(i => !seat[i]); seat[k] = u }); bk.forEach(u => { const k = [1, 0, 2, 3].find(i => !seat[i]); seat[k] = u });
+    seat.forEach((u, slot) => { if (!u) return; const H = HEROES[u.ch], mod = unitMod(u.nodes), mhp = Math.round(H.hp * lvMult(u.lv) * mod.hp);
+      B.heroes.push({ id: 'u' + slot, ch: u.ch, name: u.name, slot, lv: u.lv, hp: mhp, mhp, atk: H.atk * lvMult(u.lv), ap: AP + mod.ap, cd: [0, 0, 0], down: 0, bind: 0, slow: 0, buf: {}, owner: u.owner, merc: u.merc, mod, done: false, dealt: 0 }) });
+    const list = raid ? ['ivy'] : stageFoes(n);
+    list.forEach(t => B.foes.length < B.cap ? spawn(B, t) : B.q.push(t));
     plan(B); B.ev.push({ k: 'start' });
     return B;
   }
-  function spawn(B, type, S) {
-    const F = FOES[type], e = { id: B.nid++, type, mhp: Math.round(F.hp * sHp(B.n) * (F.raid ? 4 : 1)), atk: F.atk * sAtk(B.n), stun: 0, weak: 0, pat: 0, hitBy: {}, intent: null };
-    e.hp = F.raid && S ? Math.min(e.mhp, Math.max(1, Math.round(S.raid.hp))) : e.mhp; if (F.raid) e.mhp = raidHp(B.lv);
-    B.foes.push(e); return e;
+  function spawn(B, type) {
+    const F = FOES[type], e = { id: B.nid++, type, mhp: Math.max(1, Math.round(F.hp * sHp(B.n) * (F.raid ? RAID_HP : 1) * B.hpM)), atk: F.atk * sAtk(B.n) * B.atkM, stun: 0, weak: 0, pat: 0, hitBy: {}, intent: null };
+    e.hp = e.mhp; B.foes.push(e); return e;
   }
   const alive = B => B.heroes.filter(h => !h.down);
   const front = B => { const f = alive(B).filter(h => h.slot >= 2); return f.length ? f : alive(B) };
@@ -188,16 +195,16 @@
   const foeShield = e => !!(e.intent && e.intent.k === 'guard'), foeWeak = e => !!(e.intent && e.intent.k === 'slam');
   function order(B) { return B.foes.filter(e => !FOES[e.type].ranged).concat(B.foes.filter(e => FOES[e.type].ranged)) }
   // 그 영웅이 고를 수 있는 적
-  function targets(B, h) { const H = HEROES[h.id]; if (!H.melee || H.reach) return B.foes.slice(); const m = B.foes.filter(e => !FOES[e.type].ranged); return m.length ? m.slice(0, 2) : B.foes.slice() }
+  function targets(B, h) { const H = HEROES[h.ch]; if (!H.melee || H.reach) return B.foes.slice(); const m = B.foes.filter(e => !FOES[e.type].ranged); return m.length ? m.slice(0, 2) : B.foes.slice() }
   function hurt(B, h, e, base, isSkill) {
     if (e.hp <= 0) return 0; const F = FOES[e.type];
-    let d = base * (isSkill ? B.mod.skill : B.mod.basic) * (h.buf.moon ? 1.4 : 1);
-    const others = Object.keys(e.hitBy).filter(x => x !== h.id).length; if (others) d *= 1 + B.mod.flank;
-    const cp = B.mod.crit + (h.buf.dance ? 0.4 : 0); let crit = rand() < cp; if (!crit && others) crit = rand() < cp; if (crit) d *= 2;
-    if (F.boss) { if (foeShield(e)) d *= 0.3; else if (foeWeak(e)) d *= 1.5; if (F.raid) d *= B.mod.raid }
-    d = Math.max(1, Math.round(d)); e.hitBy[h.id] = 1; e.hp -= d; B.dealt += Math.min(d, d + e.hp);
+    let d = base * (isSkill ? h.mod.skill : h.mod.basic) * (h.buf.moon ? 1.4 : 1);
+    const others = Object.keys(e.hitBy).filter(x => x !== h.id).length; if (others) d *= 1 + h.mod.flank;
+    const cp = h.mod.crit + (h.buf.dance ? 0.4 : 0); let crit = rand() < cp; if (!crit && others) crit = rand() < cp; if (crit) d *= 2;
+    if (F.boss) { if (foeShield(e)) d *= 0.3; else if (foeWeak(e)) d *= 1.5; if (F.raid) d *= h.mod.raid }
+    d = Math.max(1, Math.round(d)); e.hitBy[h.id] = 1; e.hp -= d; { const real = Math.min(d, d + e.hp); B.dealt += real; h.dealt += real }
     B.ev.push({ k: 'hit', id: e.id, h: h.id, d, c: crit ? 1 : 0, f: others ? 1 : 0, s: F.boss && foeShield(e) ? 1 : 0, w: F.boss && foeWeak(e) ? 1 : 0 });
-    if (F.thorn && HEROES[h.id].melee && !HEROES[h.id].reach) hitHero(B, h, e.atk * F.thorn, e.id, true);
+    if (F.thorn && HEROES[h.ch].melee && !HEROES[h.ch].reach) hitHero(B, h, e.atk * F.thorn, e.id, true);
     if (e.hp <= 0) { e.hp = 0; B.ev.push({ k: 'die', id: e.id, type: e.type }); B.foes = B.foes.filter(x => x !== e) }
     return d;
   }
@@ -213,12 +220,11 @@
   function act(B, hid, a, tid) {
     if (B.phase !== 'party') return '지금은 우리 차례가 아니에요';
     const h = B.heroes.find(x => x.id === hid); if (!h || h.down) return '쓰러져 있어요'; if (h.done) return '이미 차례를 마쳤어요';
-    const H = HEROES[hid], sk = a === 'atk' ? { id: 'atk', name: '기본 공격', ap: 1, cd: 0, tg: 'foe' } : H.skills[a]; if (!sk) return '없는 행동이에요';
+    const H = HEROES[h.ch], sk = a === 'atk' ? { id: 'atk', name: '기본 공격', ap: 1, cd: 0, tg: 'foe' } : H.skills[a]; if (!sk) return '없는 행동이에요';
     if (a !== 'atk' && h.cd[a] > 0) return `${h.cd[a]}턴 뒤에 쓸 수 있어요`; if (h.ap < sk.ap) return '행동력이 모자라요';
     let e = null, t = null;
     if (sk.tg === 'foe') { e = targets(B, h).find(x => x.id === tid); if (!e) return '그 적은 지금 칠 수 없어요' }
     if (sk.tg === 'ally') { t = alive(B).find(x => x.id === tid); if (!t) return '대상을 골라 주세요' }
-    if (sk.tg === 'down') { t = B.heroes.find(x => x.id === tid && x.down); if (!t) return '쓰러진 동료가 없어요' }
     h.ap -= sk.ap; if (a !== 'atk') h.cd[a] = sk.cd + 1;
     B.ev.push({ k: 'act', h: hid, s: sk.id, n: sk.name, t: tid });
     const A = h.atk;
@@ -235,7 +241,7 @@
       case 'dance': h.buf.dance = 2; h.buf.dodge = 1; break;
       case 'poultice': heal(B, t, 0.3); break;
       case 'bell': alive(B).forEach(x => { heal(B, x, 0.2); x.slow = 0; if (x.bind) { x.bind = 0; if (!x.done) x.ap = Math.min(AP + 1, x.ap + 2) } }); break;
-      case 'wake': t.down = 0; t.hp = Math.round(t.mhp * 0.5); t.ap = 1; t.done = false; B.ev.push({ k: 'rev', h: t.id }); break;
+      case 'wake': { const dn = B.heroes.filter(x => x.down); if (dn.length) dn.forEach(x => { x.down = 0; x.hp = Math.round(x.mhp * 0.5); x.ap = 1; x.done = false; B.ev.push({ k: 'rev', h: x.id }) }); else heal(B, h, 0.5); break }
       case 'tide': B.foes.slice().forEach(x => hurt(B, h, x, A * 1.2, true)); break;
       case 'mist': B.foes.forEach(x => x.weak = 1); break;
       case 'fullmoon': B.heroes.forEach(x => x.buf.moon = 2); break;
@@ -244,7 +250,7 @@
     return true;
   }
   function afterKill(B) {
-    while (B.foes.length < 5 && B.q.length) { spawn(B, B.q.shift()); plan(B) }
+    while (B.foes.length < B.cap && B.q.length) { spawn(B, B.q.shift()); plan(B) }
     if (!B.foes.length && !B.end) finish(B, 'win');
   }
   function endTurn(B, cid) { if (B.phase !== 'party') return; B.heroes.forEach(h => { if (h.owner === cid) h.done = true }) }
@@ -289,36 +295,40 @@
   // 자동 전투: 그 영웅이 행동 하나를 한다. 할 게 없으면 false
   function aiAct(B, hid) {
     const h = B.heroes.find(x => x.id === hid); if (!h || h.down || h.done || h.ap <= 0 || B.phase !== 'party') return false;
-    const S = HEROES[hid].skills, can = k => h.cd[k] <= 0 && h.ap >= S[k].ap, T = targets(B, h); if (!B.foes.length) return false;
+    const S = HEROES[h.ch].skills, can = k => h.cd[k] <= 0 && h.ap >= S[k].ap, T = targets(B, h); if (!B.foes.length) return false;
     const boss = B.foes.find(e => FOES[e.type].boss), hurtAlly = alive(B).slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0];
     const scary = e => ({ web: 5, vine: 4, smash: 4, slam: 3, bind: 3, drain: 2, atk: 1, guard: 0, aim: 2, stun: -1 }[e.intent ? e.intent.k : 'atk']);
     const best = T.slice().sort((a, b) => (a.hp <= h.atk ? -9 : 0) - (b.hp <= h.atk ? -9 : 0) || scary(b) - scary(a) || a.hp - b.hp)[0];
     const incoming = B.foes.reduce((s, e) => s + ((e.intent && e.intent.d) || 0) * ((e.intent && e.intent.all) ? alive(B).length : 1), 0);
     const tryDo = (a, t) => act(B, hid, a, t) === true;
-    switch (hid) {
+    switch (h.ch) {
       case 'hipsel': if (can(2) && h.hp / h.mhp < 0.4 && tryDo(2)) return true; if (can(0) && B.foes.filter(e => e.intent && e.intent.t && e.intent.d).length >= 2 && tryDo(0)) return true; if (can(1) && best && scary(best) >= 3 && tryDo(1, best.id)) return true; break;
       case 'hanato': if (can(2) && tryDo(2)) return true; if (can(1) && B.heroes.some(x => x.bind && !x.down) && tryDo(1)) return true; if (can(0) && best && !(boss && foeShield(boss) && best === boss) && tryDo(0, best.id)) return true; break;
       case 'luna': if (can(1) && B.foes.some(e => FOES[e.type].ranged && e.intent && e.intent.k !== 'stun') && tryDo(1)) return true; { const v = T.slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; if (can(0) && v && (v.hp / v.mhp < 0.5 || foeWeak(v) || !boss) && tryDo(0, v.id)) return true } if (can(2) && boss && tryDo(2)) return true; break;
-      case 'annaeyang': { const d = B.heroes.find(x => x.down); if (d && can(2) && tryDo(2, d.id)) return true; const avg = alive(B).reduce((s, x) => s + x.hp / x.mhp, 0) / alive(B).length; if (can(1) && (avg < 0.6 || B.heroes.some(x => x.bind && !x.down)) && tryDo(1)) return true; if (can(0) && hurtAlly.hp / hurtAlly.mhp < 0.65 && tryDo(0, hurtAlly.id)) return true; break }
+      case 'annaeyang': { const d = B.heroes.find(x => x.down); if (can(2) && (d || h.hp / h.mhp < 0.4) && tryDo(2)) return true; const avg = alive(B).reduce((s, x) => s + x.hp / x.mhp, 0) / alive(B).length; if (can(1) && (avg < 0.6 || B.heroes.some(x => x.bind && !x.down)) && tryDo(1)) return true; if (can(0) && hurtAlly.hp / hurtAlly.mhp < 0.65 && tryDo(0, hurtAlly.id)) return true; break }
       case 'meril': if (can(2) && boss && !foeShield(boss) && tryDo(2)) return true; if (can(1) && incoming > alive(B).reduce((s, x) => s + x.hp, 0) * 0.25 && tryDo(1)) return true; if (can(0) && (B.foes.length >= 2 || boss && foeWeak(boss)) && tryDo(0)) return true; break;
     }
     if (best && tryDo('atk', best.id)) return true;
     h.done = true; return false;
   }
-  // 전투 결과를 저장본에 반영
-  function applyBattle(S, B) {
-    const win = B.end.why === 'win', out = { kind: B.kind, win, n: B.n, turn: B.end.turn, mush: 0, medals: 0, dealt: Math.round(B.dealt), text: '' };
-    const base = Math.max(baseMps(S) * 90, 30 * sHp(B.n));
+  // 전투 결과를 내 저장본에 반영 (각자 자기 브라우저에서 한 번)
+  function applyBattle(S, B, cid) {
+    const win = B.end.why === 'win', mine = B.heroes.find(h => h.owner === cid), humans = B.heroes.filter(h => !h.merc).length;
+    const out = { kind: B.kind, win, n: B.kind === 'raid' ? B.lv : B.n, turn: B.end.turn, mush: 0, medals: 0, dealt: Math.round(mine ? mine.dealt : 0), total: Math.round(B.dealt), humans, text: '', up: false };
+    const base = Math.max(baseMps(S) * 90, 30 * sHp(B.n)), party = humans >= 2 ? 1.2 + (has(S, 'c2') ? 0.2 : 0) : 1;
     if (B.kind === 'stage') {
-      if (win) { S.stage = B.n; S.stats.wins++; out.mush = base * (B.n % 5 === 0 ? 4 : 1); if (B.n % 5 === 0) out.medals = 1; out.text = `스테이지 ${B.n} 돌파! 버섯 수확이 영원히 8% 늘어요` }
-      else out.text = '이번에는 물러났어요. 농장에서 더 키우고 다시 도전해요';
+      if (!win) out.text = '이번에는 물러났어요. 농장에서 더 키우고 다시 도전해요';
+      else if (B.n === S.stage + 1) { S.stage = B.n; S.stats.wins++; out.up = true; out.mush = base * (B.n % 5 === 0 ? 4 : 1); if (B.n % 5 === 0) out.medals = 1; out.text = `스테이지 ${B.n} 돌파! 내 버섯 수확이 영원히 8% 늘어요` }
+      else if (B.n <= S.stage) { out.mush = base * 0.4; out.text = `스테이지 ${B.n}을 도왔어요. 이미 넘은 곳이라 진행도는 그대로예요` }
+      else { out.mush = base * 0.6; out.text = `스테이지 ${B.n}을 함께 넘었어요. 내 진행도는 스테이지 ${S.stage + 1}부터 차례로 올라요` }
     } else {
-      const boss = B.foes.find(e => e.type === 'ivy'); S.raid.hp = win ? 0 : (boss ? boss.hp : S.raid.hp);
-      out.left = Math.round(S.raid.hp); out.max = raidHp(B.lv); out.mush = base * 0.5 * Math.min(1, B.dealt / out.max * 4);
-      if (win) { S.raid.lv++; S.raid.hp = raidHp(S.raid.lv); out.medals = 2; out.mush = base * 6; S.stats.wins++; out.text = `아이비른 Lv ${B.lv + 1} 격퇴! 버섯 수확이 영원히 1.3배가 돼요` }
-      else out.text = `아이비른의 체력을 ${fmt(out.dealt)} 깎았어요. 깎은 만큼은 남아 있어요`;
+      out.max = raidHp(B.lv);
+      if (!win) { out.mush = base * 0.5 * Math.min(1, B.dealt / out.max * 2); out.text = `아이비른의 체력을 ${fmt(out.total)} 깎고 물러났어요` }
+      else if (B.lv === S.raid.lv) { S.raid.lv++; S.stats.wins++; out.up = true; out.medals = 2; out.mush = base * 6; out.text = `아이비른 Lv ${B.lv + 1} 격퇴! 내 버섯 수확이 영원히 1.3배가 돼요` }
+      else if (B.lv < S.raid.lv) { out.mush = base * 2; out.text = `아이비른 Lv ${B.lv + 1} 격퇴를 도왔어요` }
+      else { out.mush = base * 3; out.text = `아이비른 Lv ${B.lv + 1}을 함께 격퇴했어요. 내 레이드 단계는 Lv ${S.raid.lv + 1}부터 차례로 올라요` }
     }
-    earn(S, out.mush); S.medals += out.medals; return out;
+    out.mush *= party; out.party = party; earn(S, out.mush); S.medals += out.medals; return out;
   }
 
   const UNITS = ['', '만', '억', '조', '경', '해'];
@@ -330,9 +340,9 @@
     return (s.includes('.') ? s.replace(/\.?0+$/, '') : s) + UNITS[u];
   }
 
-  const RULES = { GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, CHORUS_WINDOW, PET_CD, HEROES, HERO_IDS, DEFAULT_PARTY, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
-    lvMult, lvCost, regionOf, stageFoes, raidHp, raidScale, sHp, sAtk, has, hasU, nodeOpen, fresh, fix, stageMult, raidMult, globalMult, genMult, genRate, baseMps, mps, clickValue, chorusMult,
-    farmTick, clicks, genCost, maxBuy, buyGen, buyUpg, lvHero, pet, pickGold, offline, openNode, setParty, lanternMax, raidOpen,
+  const RULES = { GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, PET_CD, HEROES, HERO_IDS, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
+    lvMult, lvCost, regionOf, stageFoes, raidHp, raidScale, sHp, sAtk, has, hasU, nodeOpen, fresh, fix, stageMult, raidMult, globalMult, genMult, genRate, baseMps, mps, clickValue, me,
+    farmTick, clicks, genCost, maxBuy, buyGen, buyUpg, lvHero, pet, pickGold, offline, openNode, raidOpen,
     startBattle, targets, order, foeShield, foeWeak, act, endTurn, partyDone, beginEnemy, enemyStep, aiAct, applyBattle, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = RULES; else root.RULES = RULES;
 })(typeof window !== 'undefined' ? window : globalThis);

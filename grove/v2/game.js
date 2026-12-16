@@ -1,4 +1,4 @@
-/* 덩굴 너머 · 화면·소리·네트워크 (M1.5 버섯 농장 + 턴제) */
+/* 덩굴 너머 · 화면·소리·네트워크 (M1.6 내 캐릭터와 농장, 파티 전투) */
 'use strict';
 const R = RULES, fmt = R.fmt;
 const $ = s => document.querySelector(s);
@@ -67,20 +67,17 @@ const SND = { ctx: null, last: {},
 
 /* ---------- 상태 ---------- */
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
-let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
-let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-let RS = null;                                 // 손님일 때 방장이 보내 준 상태
-const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
-const NET = { mode: 'solo', link: null, code: null, lost: false, players: [] };
-const ui = { tab: 'gens', qty: '1', pick: -1, kind: 'stage', sel: null, arm: null, evq: [], pend: { n: 0, c: 0 }, tally: null };
-const isClient = () => NET.mode === 'client';
-const cur = () => isClient() ? (RS && RS.S) : S;
-const players = () => isClient() ? (RS ? RS.players : []) : NET.players;
-const slotKey = i => 'gv3_slot_' + i;
-function save() { if (!S || slot < 0 || dormant || isClient()) return; S.saved = now(); store.set(slotKey(slot), JSON.stringify(S)); store.set('gv3_last', String(slot)) }
-function readSlot(i) { try { const g = JSON.parse(store.get(slotKey(i)) || 'null'); return g && typeof g === 'object' && g.v === 3 ? g : null } catch (e) { return null } }
-const hostNow = () => isClient() && RS ? now() + (RS.off || 0) : now();
-function chorusN() { const t = hostNow(); let n = 0; for (const p of players()) if (p.last > t - R.CHORUS_WINDOW) n++; return Math.max(1, n) }
+let myName = (store.get('gv2_name') || '').slice(0, 10) || '모험가';
+let S = null, slot = -1, scr = 'title', B = null, out = null, paused = false, dormant = false;
+// 파티: 각자 자기 캐릭터와 자기 저장을 들고 모인다. 파티장 브라우저가 전투만 돌린다
+const NET = { mode: 'solo', link: null, code: null, lost: false };
+let PT = null;                                   // { code, leader, members:[{cid,name,ch,lv,nodes,stage,raidLv}], kind, n, lv, busy }
+const ui = { tab: 'gens', qty: '1', kind: 'stage', sel: null, arm: null, evq: [], tally: null, prep: 'party', pickSlot: -1, pickCh: 'hanato', applied: 0, joinCode: '' };
+const inParty = () => NET.mode !== 'solo', isLeader = () => NET.mode === 'host';
+const slotKey = i => 'gv4_slot_' + i;
+function save() { if (!S || slot < 0 || dormant) return; S.saved = now(); store.set(slotKey(slot), JSON.stringify(S)); store.set('gv4_last', String(slot)) }
+function readSlot(i) { try { const g = JSON.parse(store.get(slotKey(i)) || 'null'); return g && typeof g === 'object' && g.v === 4 && R.HEROES[g.hero] ? g : null } catch (e) { return null } }
+const myInfo = () => R.me(S, CID, myName);
 
 /* ---------- 알림 ---------- */
 let toastT;
@@ -98,20 +95,25 @@ function show(name) {
   shopKey = ''; hudKey = ''; nums = []; parts = [];
   if (name === 'title') renderTitle(); if (name === 'base') renderFarm(); if (name === 'prep') renderPrep(); if (name === 'battle') updateHud(); if (name === 'result') renderResult(); if (name === 'board') renderBoard();
 }
-function go(name, cb) { const f = $('#fade'); f.classList.add('on'); setTimeout(() => { if (cb) cb(); show(name); if (NET.mode === 'host') sendState(); requestAnimationFrame(() => f.classList.remove('on')) }, 230) }
+function go(name, cb) { const f = $('#fade'); f.classList.add('on'); setTimeout(() => { if (cb) cb(); show(name); requestAnimationFrame(() => f.classList.remove('on')) }, 230) }
 
 /* ---------- 타이틀 ---------- */
-function slotSummary(g) { if (!g) return '<h3>빈 자리</h3><p>새 농장을 엽니다</p>'; const lv = Object.values(g.heroes || {}).reduce((m, h) => Math.max(m, h.lv), 1); return `<h3>버섯 농장</h3><p>버섯 ${fmt(g.mush || 0)}</p><p>스테이지 ${g.stage || 0} 돌파</p><p>레이드 Lv ${(g.raid && g.raid.lv) || 0}</p><p>영웅 최고 Lv ${lv}</p>` }
+function slotSummary(g) { if (!g) return '<h3>빈 자리</h3><p>새 캐릭터를 만듭니다</p>'; const H = R.HEROES[g.hero]; return `<img src="${FACE(g.hero)}" alt="" style="width:96px;height:96px;border-radius:50%;object-fit:cover;background:var(--surface2);margin:6px 0"><h3>${H.name}</h3><p>${H.cls} · Lv ${g.lv}</p><p>스테이지 ${g.stage || 0} 돌파 · 레이드 Lv ${(g.raid && g.raid.lv) || 0}</p><p>버섯 ${fmt(g.mush || 0)}</p>` }
 function renderTitle() {
-  const last = store.get('gv3_last'); $('#tContinue').disabled = !(last !== null && readSlot(+last));
+  const last = store.get('gv4_last'); $('#tContinue').disabled = !(last !== null && readSlot(+last));
   $('#slots').innerHTML = [0, 1, 2].map(i => { const g = readSlot(i); return `<button class="slot paper btn" style="display:block" data-act="slot" data-i="${i}"><div style="font:700 18px var(--label);color:var(--muted)">저장 ${i + 1}</div>${slotSummary(g)}${g ? `<span class="del" data-act="delSlot" data-i="${i}">지우기</span>` : ''}</button>` }).join('');
-  $('#nameIn').value = myName;
+}
+function enterFarm(off) {
+  go('base', () => {
+    if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400);
+    else if (ui.joinCode) setTimeout(() => { ui.prep = 'party'; go('prep') }, 300);
+  });
 }
 function loadSlot(i) {
-  slot = i; const g = readSlot(i), t = now(); S = g ? R.fix(g, t) : R.fresh(t);
-  const off = g ? R.offline(S, t) : null; S.saved = t; owners = {}; NET.players = [{ cid: CID, name: myName, last: 0, color: COLORS[0] }]; save();
-  go('base', () => { if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400) });
+  const g = readSlot(i); if (!g) { ui.pickSlot = i; ui.prep = 'pick'; go('prep'); return }
+  slot = i; const t = now(); S = R.fix(g, t); const off = R.offline(S, t); S.saved = t; save(); enterFarm(off);
 }
+function newChar(ch) { readName(); slot = ui.pickSlot; S = R.fresh(now(), ch); save(); enterFarm(null) }
 
 /* ---------- 농장 ---------- */
 const GEN_COL = { pot: '#c8432a', log: '#c9a06a', shelf: '#8a5c3a', house: '#6b4fa0', squirrel: '#c9783a', hedgehog: '#8a6a4a', mole: '#5a5560', raccoon: '#8a8f98' };
@@ -122,20 +124,18 @@ function genIcon(id) {
 }
 let shopKey = '';
 function renderFarm() {
-  const g = cur(); if (!g) return; const t = hostNow();
-  $('#mushNum').textContent = fmt(Math.floor(g.mush)); const n = chorusN();
-  $('#mushRate').textContent = `초당 ${fmt(R.mps(g, t))} · 한 번에 ${fmt(R.clickValue(g, t, n))}`;
-  let b = ''; if (g.clickUntil > t) b += `<span>신들린 손놀림 ×10 · ${Math.ceil((g.clickUntil - t) / 1000)}초</span>`; if (g.prodUntil > t) b += `<span>버섯 잔치 ×5 · ${Math.ceil((g.prodUntil - t) / 1000)}초</span>`; if (n > 1) b += `<span>합창 ×${R.chorusMult(g, n).toFixed(2)}</span>`;
+  const g = S; if (!g) return; const t = now();
+  $('#mushNum').textContent = fmt(Math.floor(g.mush));
+  $('#mushRate').textContent = `초당 ${fmt(R.mps(g, t))} · 한 번에 ${fmt(R.clickValue(g, t))}`;
+  let b = ''; if (g.clickUntil > t) b += `<span>신들린 손놀림 ×10 · ${Math.ceil((g.clickUntil - t) / 1000)}초</span>`; if (g.prodUntil > t) b += `<span>버섯 잔치 ×5 · ${Math.ceil((g.prodUntil - t) / 1000)}초</span>`;
   if ($('#farmBuffs').innerHTML !== b) $('#farmBuffs').innerHTML = b;
-  const pl = players(), ph = NET.mode === 'solo' ? '' : pl.map(p => `<span class="${p.last > t - R.CHORUS_WINDOW ? 'on' : ''}" style="--pc:${p.color}">${esc(p.name)}${p.cid === CID ? ' (나)' : ''}</span>`).join('');
-  if ($('#farmPlayers').innerHTML !== ph) $('#farmPlayers').innerHTML = ph;
   $('#farmHint').classList.toggle('hidden', g.stats.clicks >= 5);
-  $('#roomTag').classList.toggle('hidden', NET.mode === 'solo');
-  if (NET.mode !== 'solo') { const h = `<span>방 코드</span><span class="code">${esc(NET.code || '')}</span>${NET.lost ? '<span style="color:var(--accent)">다시 연결하는 중…</span>' : ''}`; if ($('#roomTag').innerHTML !== h) $('#roomTag').innerHTML = h }
-  const ro = isClient(); $('#farmRo').classList.toggle('hidden', !ro); $('#coopBtn').classList.toggle('hidden', NET.mode !== 'solo');
-  const sb = `스테이지 ${g.stage + 1} 도전<small>${R.regionOf(g.stage + 1)}${(g.stage + 1) % 5 === 0 ? ' · 보스' : ''}</small>`; if ($('#stageBtn').innerHTML !== sb) $('#stageBtn').innerHTML = sb;
-  $('#stageBtn').disabled = ro; $('#raidBtn').disabled = ro || !R.raidOpen(g);
-  $('#raidBtn').textContent = R.raidOpen(g) ? `레이드 Lv ${g.raid.lv + 1} (${Math.ceil(g.raid.hp / R.raidHp(g.raid.lv) * 100)}%)` : '레이드 (스테이지 5 뒤)';
+  $('#roomTag').classList.toggle('hidden', !inParty());
+  if (inParty()) { const h = `<span>파티</span><span class="code">${esc(NET.code || '')}</span><span>${PT ? PT.members.length : 1}명</span>${NET.lost ? '<span style="color:var(--accent)">다시 연결하는 중…</span>' : ''}`; if ($('#roomTag').innerHTML !== h) $('#roomTag').innerHTML = h }
+  const sb = inParty() ? '스테이지 (파티 중)<small>파티 대기실에서 함께 출발해요</small>' : `스테이지 ${g.stage + 1} 도전<small>${R.regionOf(g.stage + 1)}${(g.stage + 1) % 5 === 0 ? ' · 보스' : ''}</small>`; if ($('#stageBtn').innerHTML !== sb) $('#stageBtn').innerHTML = sb;
+  $('#stageBtn').disabled = inParty(); $('#raidBtn').disabled = inParty() || !R.raidOpen(g);
+  $('#raidBtn').textContent = R.raidOpen(g) ? `레이드 Lv ${g.raid.lv + 1}` : '레이드 (스테이지 5 뒤)';
+  $('#coopBtn').textContent = inParty() ? '파티 대기실' : '파티';
   // 상점
   const list = $('#shopList'); $('#qty').classList.toggle('hidden', ui.tab !== 'gens');
   if (ui.tab === 'gens') {
@@ -150,84 +150,116 @@ function renderFarm() {
     if (key !== shopKey) { shopKey = key; list.innerHTML = (av.length ? av.map(u => `<div class="row">${u.kind === 'tier' ? genIcon(u.icon) : glyph(u.kind === 'click' ? 'touch' : 'mist')}<div><b style="font-size:23px">${u.name}</b><p>${u.desc}</p></div><button class="buy" data-act="upg" data-id="${u.id}">${fmt(u.cost)}<small>사기</small></button></div>`).join('') : '<div class="shopNote">지금 살 수 있는 강화가 없어요. 버섯밭이나 소동물을 10, 25, 50, 100씩 채우면 새 강화가 열려요.</div>') }
     list.querySelectorAll('.buy[data-id]').forEach(bt => { bt.disabled = g.mush < R.UPG[bt.dataset.id].cost });
   } else {
-    const key = 'h' + g.party.join();
-    if (key !== shopKey) { shopKey = key; list.innerHTML = R.HERO_IDS.map(h => { const H = R.HEROES[h]; return `<div class="row" data-h="${h}" data-tip="${esc(`<b>${H.name} · ${H.cls}</b>${H.skills.map(s => `<em>${s.name} (행동력 ${s.ap})</em> ${s.desc}`).join('<br>')}`)}"><img class="ic" src="${FACE(h)}" alt=""><div><b>${H.name}</b><em></em><p></p></div><button class="buy" data-act="lv" data-id="${h}"></button></div>` }).join('') + '<div class="shopNote">버섯을 먹여 영웅을 키우면 스테이지와 레이드에서 더 강해져요. 편성은 도전 준비 화면에서 바꿔요.</div>' }
-    list.querySelectorAll('.row[data-h]').forEach(r => { const h = r.dataset.h, H = R.HEROES[h], lv = g.heroes[h].lv, c = R.lvCost(lv); r.querySelector('em').textContent = 'Lv ' + lv; r.querySelector('p').textContent = `${H.cls} · 체력 ${fmt(H.hp * R.lvMult(lv))} · 공격 ${fmt(H.atk * R.lvMult(lv))}${g.party.includes(h) ? ' · 편성 중' : ''}`; const bt = r.querySelector('.buy'); bt.disabled = g.mush < c; const t2 = `${fmt(c)}<small>레벨 올리기</small>`; if (bt.innerHTML !== t2) bt.innerHTML = t2 });
+    const H = R.HEROES[g.hero], key = 'h' + g.hero;
+    if (key !== shopKey) { shopKey = key; list.innerHTML = `<div class="row" data-h="1"><img class="ic" src="${FACE(g.hero)}" alt=""><div><b>${H.name}</b><em></em><p></p></div><button class="buy" data-act="lv"></button></div>`
+      + H.skills.map(s => `<div class="row">${glyph(s.id)}<div><b style="font-size:23px">${s.name}</b><p>행동력 ${s.ap}${s.cd ? ` · 대기 ${s.cd}턴` : ''} · ${s.desc}</p></div><span></span></div>`).join('')
+      + '<div class="shopNote">버섯을 먹여 내 캐릭터를 키워요. 스테이지는 혼자서, 또는 파티로 밀 수 있고 레이드의 빈 자리는 용병이 채워요.</div>' }
+    const r = list.querySelector('.row[data-h]'), lv = g.lv, c = R.lvCost(lv); r.querySelector('em').textContent = 'Lv ' + lv; r.querySelector('p').textContent = `${H.cls} · ${H.role} · 체력 ${fmt(H.hp * R.lvMult(lv))} · 공격 ${fmt(H.atk * R.lvMult(lv))}`;
+    const bt = r.querySelector('.buy'); bt.disabled = g.mush < c; const t2 = `${fmt(c)}<small>레벨 올리기</small>`; if (bt.innerHTML !== t2) bt.innerHTML = t2;
   }
   $('#upDot').classList.toggle('hidden', ui.tab === 'ups' || !R.UPGRADES.some(u => !R.hasU(g, u.id) && u.req(g) && g.mush >= u.cost));
-  $('#heroDot').classList.toggle('hidden', ui.tab === 'heroes' || !g.party.some(h => g.mush >= R.lvCost(g.heroes[h].lv) * 3));
+  $('#heroDot').classList.toggle('hidden', ui.tab === 'heroes' || g.mush < R.lvCost(g.lv));
 }
 function flashRow(sel) { const r = document.querySelector(sel); if (!r) return; r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash') }
-// 농장 행동 (사기·쓰다듬기·황금 송로). 방장이 처리한다
-function farmAct(a) { if (isClient()) { if (!NET.link || !NET.link.send(a)) toast('방장과 연결되지 않았어요'); return } const r = doFarm(a, CID); if (typeof r === 'string') { toast(r); SND.play('no') } }
-function doFarm(a, cid) {
+// 농장 행동 (사기·쓰다듬기·황금 송로). 모두 내 저장에서 일어난다
+function farmAct(a) {
   const t = now(); let r = null;
   if (a.t === 'buy') { r = R.buyGen(S, a.i | 0, a.q === 'max' ? 'max' : (a.q | 0) || 1); if (typeof r !== 'string') { SND.play('buy'); flashRow(`.row[data-i="${a.i | 0}"]`); spritesKey = '' } }
   else if (a.t === 'upg') { r = R.buyUpg(S, String(a.id)); if (typeof r !== 'string') SND.play('lv') }
-  else if (a.t === 'lv') { r = R.lvHero(S, String(a.id)); if (typeof r !== 'string') { SND.play('buy'); flashRow(`.row[data-h="${a.id}"]`) } }
-  else if (a.t === 'pet') { r = R.pet(S, t, a.i | 0); if (r) { petFx(a.i | 0, r.got); hostSend({ to: '*', d: { t: 'petfx', i: a.i | 0, got: r.got } }) } return r }
-  else if (a.t === 'gold') { r = R.pickGold(S, t, a.id | 0); if (r) { goldFx(r); hostSend({ to: '*', d: { t: 'goldfx', r } }) } return r }
-  if (typeof r !== 'string') { saveSoon(); renderFarm(); sendState() }
-  return r;
+  else if (a.t === 'lv') { r = R.lvHero(S); if (typeof r !== 'string') { SND.play('buy'); flashRow('.row[data-h]'); sendMe() } }
+  else if (a.t === 'pet') { r = R.pet(S, t, a.i | 0); if (r) petFx(a.i | 0, r.got); return }
+  else if (a.t === 'gold') { r = R.pickGold(S, t, a.id | 0); if (r) goldFx(r); return }
+  if (typeof r === 'string') { toast(r); SND.play('no') } else { saveSoon(); renderFarm() }
 }
 let saveT; function saveSoon() { clearTimeout(saveT); saveT = setTimeout(save, 800) }
 function goldFx(r) { SND.play('win'); banner(r.name, r.amt ? '+' + fmt(r.amt) + ' 버섯' : r.desc, 1800); if (r.amt) burst(610, 620, 26) }
 function petFx(i, got) { const sp = sprites.find(s => s.i === i); const x = sp ? sp.x : 610, y = sp ? sp.y : 800; if (sp) sp.heart = 1.2; num('+' + fmt(got), x, y - 70, 34, '#ff8fa3'); SND.play('heal', 100); for (let k = 0; k < 5; k++) parts.push({ x, y: y - 40, vx: (Math.random() - .5) * 200, vy: -200 - Math.random() * 200, life: .7, c: '#ff8fa3', s: 12 }) }
 
-/* ---------- 도전 준비 ---------- */
-const SLOT_POS = [[60, 40], [60, 340], [440, 40], [440, 340]];
-function ownerName(h) { const c = owners[h]; if (!c) return null; const p = players().find(p => p.cid === c); return c === CID ? '나' : p ? p.name : '친구' }
-function renderPrep() {
-  const g = cur(); if (!g) return; const ro = isClient(), multi = NET.mode !== 'solo', kind = isClient() ? RS.kind : ui.kind;
-  const n = kind === 'raid' ? null : g.stage + 1, foes = kind === 'raid' ? ['ivy'] : R.stageFoes(n);
-  $('#prepTitle').textContent = kind === 'raid' ? `레이드 · 아이비른 Lv ${g.raid.lv + 1}` : `스테이지 ${n} · ${R.regionOf(n)}`;
-  const cnt = {}; foes.forEach(f => cnt[f] = (cnt[f] || 0) + 1);
-  $('#prepSub').textContent = `상대: ${Object.keys(cnt).map(f => R.FOES[f].name + (cnt[f] > 1 ? ' ' + cnt[f] : '')).join(', ')} · 랜턴 ${R.lanternMax(g, kind)}턴 안에 ${kind === 'raid' ? `최대한 깎기 (남은 체력 ${Math.ceil(g.raid.hp / R.raidHp(g.raid.lv) * 100)}%)` : '모두 물리치기'}`;
-  $('#form').innerHTML = `<div class="rowLab" style="position:absolute;left:60px;top:0">뒷줄 (안전)</div><div class="rowLab" style="position:absolute;left:440px;top:0">앞줄 (적과 맞붙음)</div><div class="disp" style="position:absolute;left:720px;top:290px;font-size:34px;color:var(--accent)">적 ▶</div>`
-    + g.party.map((h, i) => { const H = R.HEROES[h], on = ownerName(h); return `<button class="fslot paper btn ${ui.pick === i ? 'pick' : ''}" data-act="pickSlot" data-i="${i}" style="position:absolute;left:${SLOT_POS[i][0]}px;top:${SLOT_POS[i][1] + 34}px;display:block"><img src="${FACE(h)}" alt=""><b>${H.name}</b><span>${H.cls} · Lv ${g.heroes[h].lv}</span>${multi ? `<span class="own ${on ? '' : 'ai'}">${on ? esc(on) : '방장'}</span>` : ''}</button>` }).join('');
-  $('#roster').innerHTML = R.HERO_IDS.map(h => { const H = R.HEROES[h], inP = g.party.includes(h), mine = owners[h] === CID, taken = owners[h] && !mine;
-    return `<div class="hcard paper thin ${inP ? 'inParty' : ''}" data-act="pickHero" data-id="${h}" data-tip="${esc(`<b>${H.name} · ${H.cls}</b>${H.skills.map(s => `<em>${s.name} (행동력 ${s.ap})</em> ${s.desc}`).join('<br>')}`)}"><img src="${FACE(h)}" alt=""><div><b>${H.name}</b><span class="cls">${H.cls} · ${H.role} · ${H.row === 'front' ? '앞줄' : '뒷줄'} 추천</span><p>Lv ${g.heroes[h].lv} · ${H.skills.map(s => s.name).join(' · ')}</p></div>${!inP ? '<span style="font-size:17px;color:var(--muted);text-align:center">대기 중</span>' : multi ? `<button class="btn ${mine ? 'hot' : 'ink'} disp mine" data-act="claim" data-id="${h}" ${taken ? 'disabled' : ''}>${mine ? '내가 지휘' : taken ? esc(ownerName(h)) : '내가 맡기'}</button>` : '<span style="font-size:17px;color:var(--accent);text-align:center;font-weight:700">편성 중</span>'}</div>` }).join('');
-  $('#startBtn').classList.toggle('hidden', ro); $('#backBtn').classList.toggle('hidden', ro);
-  $('#prepNote').innerHTML = ro ? '맡고 싶은 영웅의 <b>내가 맡기</b>를 누르세요. 여러 명을 맡아도 돼요. 아무도 맡지 않은 영웅은 방장이 지휘해요.' : (multi ? '친구가 맡지 않은 영웅은 내가 지휘해요. ' : '') + '자리를 누른 다음 오른쪽에서 영웅을 고르면 편성이 바뀌어요. 턴마다 영웅 하나에 행동력 3점이 주어져요.';
+/* ---------- 캐릭터 고르기 · 파티 대기실 (같은 화면 틀) ---------- */
+const SLOT_POS = [[60, 40], [330, 40], [60, 350], [330, 350]];
+const skTip = H => esc(`<b>${H.name} · ${H.cls}</b>${H.skills.map(s => `<em>${s.name} (행동력 ${s.ap})</em> ${s.desc}`).join('<br>')}`);
+function renderPrep() { if (ui.prep === 'pick') renderPick(); else renderParty() }
+function renderPick() {
+  const H = R.HEROES[ui.pickCh];
+  $('#prepTitle').textContent = '내 캐릭터 고르기'; $('#prepSub').textContent = '한 저장에 캐릭터는 하나예요. 이 캐릭터를 키워 스테이지를 밀고, 친구와 파티로 레이드에 가요.';
+  $('#form').innerHTML = `<img src="${FULL(ui.pickCh)}" alt="" style="position:absolute;left:40px;top:20px;width:420px;height:560px;object-fit:contain;object-position:bottom">
+    <div class="paper thin" style="position:absolute;left:480px;top:60px;width:380px;padding:26px 28px"><div class="disp" style="font-size:46px">${H.name}</div><div style="font:700 21px var(--label);color:var(--accent);margin:4px 0 14px">${H.cls} · ${H.role} · ${H.row === 'front' ? '앞줄' : '뒷줄'}</div>
+    ${H.skills.map(s => `<div style="margin-top:10px;font-size:18px;line-height:1.4"><b style="font-size:20px">${s.name}</b> <span style="color:var(--muted)">행동력 ${s.ap}</span><br>${s.desc}</div>`).join('')}
+    <div style="margin-top:22px;font:700 19px var(--label)">내 이름</div><input id="nameIn" maxlength="10" value="${esc(myName)}" style="width:100%;margin-top:6px"></div>`;
+  $('#roster').innerHTML = R.HERO_IDS.map(h => { const X = R.HEROES[h]; return `<div class="hcard paper thin ${ui.pickCh === h ? 'inParty' : ''}" data-act="pickCh" data-id="${h}"><img src="${FACE(h)}" alt=""><div><b>${X.name}</b><span class="cls">${X.cls} · ${X.role}</span><p>${{ hipsel: '튼튼하고 잘 버틴다. 파티에서는 적의 공격을 대신 맞는다', hanato: '한 적을 빠르게 벤다. 혼자서도 무난하다', luna: '약해진 적을 끝장낸다. 뒤에서 쏘는 적을 멈춘다', annaeyang: '나와 동료를 회복시킨다. 파티에서 빛난다', meril: '모든 적을 한꺼번에 친다. 무리에 강하다' }[h]}</p></div><span style="font-size:17px;text-align:center;font-weight:700;color:var(--accent)">${ui.pickCh === h ? '고름' : ''}</span></div>` }).join('');
+  $('#backBtn').classList.remove('hidden'); $('#backBtn').textContent = '타이틀로'; $('#backBtn').dataset.act = 'toTitle';
+  $('#startBtn').classList.remove('hidden'); $('#startBtn').textContent = '시작'; $('#startBtn').dataset.act = 'newChar';
+  $('#prepNote').textContent = '고른 뒤에는 바꿀 수 없어요. 다른 캐릭터는 다른 저장 칸에 만들 수 있어요.';
+}
+function targetText() {
+  if (PT.kind === 'raid') return `레이드 · 아이비른 Lv ${PT.lv + 1}`; return `스테이지 ${PT.n} · ${R.regionOf(PT.n)}${PT.n % 5 === 0 ? ' · 보스' : ''}`;
+}
+function renderParty() {
+  $('#backBtn').classList.remove('hidden'); $('#backBtn').textContent = '농장으로'; $('#backBtn').dataset.act = 'base';
+  $('#startBtn').textContent = '출발'; $('#startBtn').dataset.act = 'start';
+  if (!inParty() || !PT) {
+    $('#prepTitle').textContent = '파티'; $('#prepSub').textContent = '각자 자기 캐릭터를 데리고 모여 스테이지와 레이드를 함께 해요. 보상과 진행도는 각자 자기 저장에 쌓여요.';
+    $('#form').innerHTML = `<img src="${FULL(S.hero)}" alt="" style="position:absolute;left:40px;top:20px;width:420px;height:560px;object-fit:contain;object-position:bottom"><div class="paper thin" style="position:absolute;left:480px;top:120px;width:360px;padding:24px 28px"><div class="disp" style="font-size:40px">${esc(myName)}</div><div style="font:700 20px var(--label);color:var(--accent);margin-top:4px">${R.HEROES[S.hero].name} · ${R.HEROES[S.hero].cls} · Lv ${S.lv}</div><div style="font-size:18px;color:var(--muted);margin-top:10px">스테이지 ${S.stage} 돌파 · 레이드 ${S.raid.lv}회 격퇴</div></div>`;
+    $('#roster').innerHTML = `<div class="paper" style="position:relative;width:840px;padding:30px 36px"><div class="disp" style="font-size:36px">파티 만들기</div><p style="font-size:19px;color:var(--muted);margin:8px 0 18px">파티를 열고 코드를 친구에게 알려 주세요. 최대 4명이에요.</p><button class="btn hot disp" data-act="host" style="width:100%;height:84px;font-size:36px">파티 만들기</button></div>
+      <div class="paper" style="position:relative;width:840px;padding:30px 36px;margin-top:22px"><div class="disp" style="font-size:36px">코드로 참가</div><div style="display:flex;gap:18px;align-items:center;margin-top:18px"><input id="codeIn" maxlength="4" autocomplete="off" spellcheck="false" value="${esc(ui.joinCode)}"><button class="btn hot disp" data-act="join" style="width:260px;height:96px;font-size:40px">참가</button></div></div>`;
+    $('#startBtn').classList.add('hidden'); $('#prepNote').textContent = '파티에 들어가도 내 농장은 계속 자라요.'; return;
+  }
+  const lead = isLeader(), raid = PT.kind === 'raid';
+  $('#prepTitle').textContent = '파티 대기실'; $('#prepSub').innerHTML = `파티 코드 <b style="font:400 30px var(--disp);color:var(--accent);letter-spacing:4px">${esc(PT.code)}</b> · 친구에게 알려 주세요${NET.lost ? ' · 다시 연결하는 중…' : ''}`;
+  let f = ''; for (let i = 0; i < 4; i++) { const m = PT.members[i], [x, y] = SLOT_POS[i];
+    if (m) { const H = R.HEROES[m.ch] || R.HEROES.hanato, okp = raid ? (m.raidLv === PT.lv ? '단계 오름' : m.raidLv > PT.lv ? '도움' : '보상만') : (m.stage + 1 === PT.n ? '진행도 오름' : m.stage >= PT.n ? '도움' : '보상만');
+      f += `<div class="fslot paper" style="position:absolute;left:${x}px;top:${y}px;height:300px" data-tip="${skTip(H)}"><img src="${FACE(m.ch)}" alt="" style="width:128px;height:128px;margin-top:16px"><b>${esc(m.name)}</b><span>${H.name} · ${H.cls} · Lv ${m.lv}</span><span>스테이지 ${m.stage} 돌파 · 레이드 ${m.raidLv}회</span><span style="color:var(--accent);font-weight:700">${okp}</span><span class="own ${m.cid === CID ? '' : 'ai'}">${m.cid === PT.leader ? '파티장' : '파티원'}${m.cid === CID ? ' · 나' : ''}</span></div>` }
+    else f += `<div class="fslot paper" style="position:absolute;left:${x}px;top:${y}px;height:300px;opacity:.55"><b style="margin-top:96px">빈 자리</b><span>${raid ? '레이드에서는 용병이 채워요' : '친구를 기다리는 중'}</span></div>` }
+  $('#form').innerHTML = f;
+  const foes = raid ? ['ivy'] : R.stageFoes(PT.n), cnt = {}; foes.forEach(x => cnt[x] = (cnt[x] || 0) + 1);
+  const me0 = PT.members.find(m => m.cid === PT.leader) || PT.members[0];
+  $('#roster').innerHTML = `<div class="paper" style="position:relative;width:840px;padding:28px 34px">
+      <div style="display:flex;gap:14px"><button class="btn ${raid ? 'wood' : 'ink'} disp" data-act="ptKind" data-k="stage" ${lead ? '' : 'disabled'} style="flex:1;height:70px;font-size:30px">스테이지</button><button class="btn ${raid ? 'ink' : 'wood'} disp" data-act="ptKind" data-k="raid" ${lead && me0.stage >= 5 ? '' : 'disabled'} style="flex:1;height:70px;font-size:30px">레이드</button></div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:22px"><button class="btn wood disp" data-act="ptStep" data-d="-1" ${lead ? '' : 'disabled'} style="width:80px;height:80px;font-size:40px">◀</button><div class="disp" style="flex:1;text-align:center;font-size:40px">${targetText()}</div><button class="btn wood disp" data-act="ptStep" data-d="1" ${lead ? '' : 'disabled'} style="width:80px;height:80px;font-size:40px">▶</button></div>
+      <p style="font-size:20px;line-height:1.5;margin:18px 0 0">상대: ${Object.keys(cnt).map(x => R.FOES[x].name + (cnt[x] > 1 ? ' ' + cnt[x] : '')).join(', ')}<br>${raid ? '랜턴 12턴 안에 아이비른을 쓰러뜨려요. 넷이 안 되면 용병이 빈 자리를 채워요.' : `랜턴 10턴 안에 모두 물리쳐요. 적의 세기는 파티 ${PT.members.length}명에 맞춰져요.`}</p>
+      <p style="font-size:18px;line-height:1.5;color:var(--muted);margin:10px 0 0">${lead ? '파티장이 갈 곳을 골라요. 내가 넘은 곳 다음까지 고를 수 있어요.' : '파티장이 갈 곳을 고르고 출발해요.'} 진행도는 각자 자기 차례의 스테이지에서만 올라요.</p></div>
+    <button class="btn wood disp" data-act="leaveParty" style="position:relative;margin-top:20px;width:300px;height:70px;font-size:28px">${lead ? '파티 해산' : '파티 나가기'}</button>`;
+  $('#startBtn').classList.toggle('hidden', !lead); $('#startBtn').disabled = !!PT.busy;
+  $('#prepNote').textContent = PT.busy ? '파티가 전투 중이에요. 끝나면 다음 전투에 함께할 수 있어요.' : lead ? '모두 모이면 출발을 눌러요. 기다리는 동안 농장으로 돌아가 있어도 돼요.' : '파티장이 출발하면 어디에 있든 전투로 불려 가요.';
 }
 
 /* ---------- 전투 HUD ---------- */
 let hudKey = '';
 const mine = h => h && h.owner === CID;
 function canAct(h) { return B && B.phase === 'party' && h && !h.down && !h.done && h.ap > 0 }
-function pickSel() { if (!B) return; const c = B.heroes.find(h => h.id === ui.sel); if (c && mine(c) && canAct(c)) return; const n = B.heroes.find(h => mine(h) && canAct(h)); ui.sel = n ? n.id : (B.heroes.find(mine) || B.heroes[0]).id; ui.arm = null }
+function pickSel() { if (!B) return; const m = B.heroes.find(mine) || B.heroes[0]; if (ui.sel !== m.id) { ui.sel = m.id; ui.arm = null } }
 function updateHud() {
   if (!B || scr !== 'battle') return; pickSel();
   $('#lanTxt').textContent = `랜턴 ${B.lantern}턴`; let lp = ''; for (let i = 0; i < B.lmax; i++) lp += `<i class="${i < B.lantern ? '' : 'off'}"></i>`; if ($('#lanPips').innerHTML !== lp) $('#lanPips').innerHTML = lp;
-  $('#hStage b').textContent = B.kind === 'raid' ? `레이드 · 아이비른 Lv ${B.lv + 1}` : `스테이지 ${B.n} · ${R.regionOf(B.n)}`; $('#hStage span').textContent = `${B.turn}턴째${B.q.length ? ` · 증원 ${B.q.length}` : ''}`;
+  $('#hStage b').textContent = B.kind === 'raid' ? `레이드 · 아이비른 Lv ${B.lv + 1}` : `스테이지 ${B.n} · ${R.regionOf(B.n)}`; if (!B.heroes.some(mine)) { $('#acts').innerHTML = ''; } $('#hStage span').textContent = `${B.turn}턴째${B.q.length ? ` · 증원 ${B.q.length}` : ''}`;
   const boss = B.foes.find(e => e.type === 'ivy'); $('#hRaid').classList.toggle('hidden', B.kind !== 'raid');
   if (B.kind === 'raid') { const hp = boss ? boss.hp : 0, mx = R.raidHp(B.lv); $('#hRaid i').style.width = (hp / mx * 100) + '%'; $('#hRaid span').textContent = `${fmt(hp)} / ${fmt(mx)}` }
   const ph = $('#hPhase'); ph.classList.toggle('enemy', B.phase === 'enemy'); ph.textContent = B.phase === 'enemy' ? '적의 차례' : B.phase === 'end' ? '끝' : '우리 차례' + (B.left != null ? ` · ${Math.ceil(B.left)}초` : '');
-  const multi = NET.mode !== 'solo';
-  $('#party').innerHTML = B.heroes.map(h => { const H = R.HEROES[h.id]; let aps = ''; const mx = Math.max(R.AP, h.ap); for (let i = 0; i < mx; i++) aps += `<i class="${i < h.ap ? '' : 'off'}"></i>`;
+  const multi = B.heroes.length > 1;
+  $('#party').innerHTML = B.heroes.map(h => { const H = R.HEROES[h.ch]; let aps = ''; const mx = Math.max(R.AP, h.ap); for (let i = 0; i < mx; i++) aps += `<i class="${i < h.ap ? '' : 'off'}"></i>`;
     const st = h.down ? `쓰러짐 ${h.down}턴` : h.bind ? '묶임' : h.slow ? '둔화' : h.buf.taunt ? '도발' : h.buf.endure ? '버티기' : h.buf.dodge ? '회피' : h.buf.moon ? '보름달' : '';
-    return `<button class="pc paper thin ${ui.sel === h.id ? 'sel' : ''} ${h.down ? 'down' : ''} ${h.done || !h.ap ? 'done' : ''}" data-act="selHero" data-id="${h.id}"><img src="${FACE(h.id)}" alt=""><b>${H.name}</b><span class="cls">${H.cls} · Lv ${h.lv}</span><span class="aps">${aps}</span><span class="bar"><i style="width:${h.hp / h.mhp * 100}%"></i></span><span class="hpn">${fmt(h.hp)} / ${fmt(h.mhp)}</span><span class="st">${st}</span>${multi ? `<span class="own ${mine(h) ? 'me' : ''}">${mine(h) ? '나' : esc((players().find(p => p.cid === h.owner) || {}).name || '방장')}</span>` : ''}</button>` }).join('');
-  const h = B.heroes.find(x => x.id === ui.sel), H = h && R.HEROES[h.id], ok = mine(h) && canAct(h);
+    return `<button class="pc paper thin ${ui.sel === h.id ? 'sel' : ''} ${h.down ? 'down' : ''} ${h.done || !h.ap ? 'done' : ''}" data-act="selHero" data-id="${h.id}"><img src="${FACE(h.ch)}" alt=""><b>${H.name}</b><span class="cls">${H.cls} · Lv ${h.lv}</span><span class="aps">${aps}</span><span class="bar"><i style="width:${h.hp / h.mhp * 100}%"></i></span><span class="hpn">${fmt(h.hp)} / ${fmt(h.mhp)}</span><span class="st">${st}</span>${multi ? `<span class="own ${mine(h) ? 'me' : ''}">${mine(h) ? '나' : h.merc ? '용병' : esc(h.name || '친구')}</span>` : ''}</button>` }).join('');
+  const h = B.heroes.find(x => x.id === ui.sel), H = h && R.HEROES[h.ch], ok = mine(h) && canAct(h);
   const A = h ? [{ id: 'atk', name: '기본 공격', ap: 1, desc: '공격력만큼 피해를 준다', a: 'atk' }].concat(H.skills.map((s, k) => Object.assign({ a: k }, s))) : [];
   $('#acts').innerHTML = A.map((s, k) => { const cd = s.a === 'atk' ? 0 : h.cd[s.a], no = !ok || cd > 0 || h.ap < s.ap; let c = ''; for (let i = 0; i < s.ap; i++) c += '<i></i>';
     return `<button class="ab paper thin ${ui.arm === s.a ? 'arm' : ''} ${no ? 'no' : ''}" data-act="doAct" data-a="${s.a}" data-tip="${esc(`<b>${s.name}</b>${s.desc}<br><em>행동력 ${s.ap}${s.cd ? ` · 다시 쓰기까지 ${s.cd}턴` : ''}</em>`)}">${glyph(s.id === 'atk' ? 'flurry' : s.id)}<span class="nm">${s.name}</span><span class="key">${k + 1}</span><span class="cost">${c}</span>${cd > 0 ? `<span class="cdm">${cd}</span>` : ''}</button>` }).join('');
   const myTurn = B.phase === 'party' && B.heroes.some(x => mine(x) && !x.done && !x.down);
   $('#endBtn').disabled = !myTurn; const au = !!(B.auto && B.auto[CID]); $('#autoBtn').classList.toggle('on', au); $('#autoBtn').textContent = `자동 전투 ${au ? '켜짐' : '꺼짐'} (A)`;
-  const hint = $('#aimHint'); hint.classList.toggle('hidden', ui.arm == null); if (ui.arm != null && h) { const s = ui.arm === 'atk' ? { tg: 'foe', name: '기본 공격' } : H.skills[ui.arm]; hint.textContent = `${s.name}: ${s.tg === 'foe' ? '칠 적을' : s.tg === 'down' ? '쓰러진 동료를' : '동료를'} 고르세요 (Esc 취소)` }
+  const hint = $('#aimHint'); hint.classList.toggle('hidden', ui.arm == null); if (ui.arm != null && h) { const s = ui.arm === 'atk' ? { tg: 'foe', name: '기본 공격' } : H.skills[ui.arm]; hint.textContent = `${s.name}: ${s.tg === 'foe' ? '칠 적을' : '회복할 동료를'} 고르세요 (Esc 취소)` }
 }
 function tryAct(a) {
   if (!B) return; const h = B.heroes.find(x => x.id === ui.sel); if (!mine(h) || !canAct(h)) { SND.play('no'); return }
-  const s = a === 'atk' ? { tg: 'foe', ap: 1 } : R.HEROES[h.id].skills[a]; if (!s) return;
+  const s = a === 'atk' ? { tg: 'foe', ap: 1 } : R.HEROES[h.ch].skills[a]; if (!s) return;
   if (a !== 'atk' && h.cd[a] > 0) { toast(`${h.cd[a]}턴 뒤에 쓸 수 있어요`); SND.play('no'); return } if (h.ap < s.ap) { toast('행동력이 모자라요'); SND.play('no'); return }
   if (s.tg === 'none') { sendAct(h.id, a, 0); return }
-  const c = s.tg === 'foe' ? R.targets(B, h).map(e => e.id) : s.tg === 'down' ? B.heroes.filter(x => x.down).map(x => x.id) : null;
-  if (c && !c.length) { toast(s.tg === 'down' ? '쓰러진 동료가 없어요' : '칠 수 있는 적이 없어요'); SND.play('no'); return }
+  const c = s.tg === 'foe' ? R.targets(B, h).map(e => e.id) : B.heroes.filter(x => !x.down).map(x => x.id);
+  if (c && !c.length) { toast('칠 수 있는 적이 없어요'); SND.play('no'); return }
   if (c && c.length === 1) { sendAct(h.id, a, c[0]); return }
   ui.arm = ui.arm === a ? null : a; SND.play('click'); updateHud();
 }
-function sendAct(hid, a, tid) { ui.arm = null; if (isClient()) { NET.link && NET.link.send({ t: 'act', h: hid, a, tid }); return } hostBattle({ t: 'act', h: hid, a, tid }, CID) }
+function sendAct(hid, a, tid) { ui.arm = null; if (NET.mode === 'client') { NET.link && NET.link.send({ t: 'act', h: hid, a, tid }); return } hostBattle({ t: 'act', h: hid, a, tid }, CID) }
 function hostBattle(d, cid) {
-  if (!B || B.end) return;
+  if (!B || B.end || NET.mode === 'client') return;
   if (d.t === 'act') { const h = B.heroes.find(x => x.id === d.h); if (!h || h.owner !== cid) return; const r = R.act(B, String(d.h), d.a === 'atk' ? 'atk' : d.a | 0, d.tid); if (typeof r === 'string') { if (cid === CID) { toast(r); SND.play('no') } else hostSend({ to: cid, d: { t: 'err', msg: r } }) } }
   else if (d.t === 'end') R.endTurn(B, cid);
   else if (d.t === 'auto') { B.auto[cid] = !!d.on }
@@ -237,28 +269,28 @@ function drain() { if (B && B.ev.length) { ui.evq = ui.evq.concat(B.ev); B.ev = 
 
 /* ---------- 결과 ---------- */
 function renderResult() {
-  const o = isClient() ? RS.out : out; if (!o) return; const g = cur();
-  $('#resPaper').innerHTML = `<h2>${o.kind === 'raid' ? (o.win ? '레이드 성공!' : '레이드 결과') : o.win ? '돌파!' : '물러남'}</h2>${o.win ? '<div id="resStamp" class="slap">승리</div>' : ''}<div id="resWhy">${o.text} · ${o.turn}턴</div>
-    <div class="tally"><span>받은 버섯</span><b data-v="${Math.round(o.mush)}">0</b></div>
+  const o = out; if (!o) return;
+  $('#resPaper').innerHTML = `<h2>${o.kind === 'raid' ? (o.win ? '레이드 성공!' : '레이드 결과') : o.win ? (o.up ? '돌파!' : '승리') : '물러남'}</h2>${o.win ? '<div id="resStamp" class="slap">승리</div>' : ''}<div id="resWhy">${o.text} · ${o.turn}턴</div>
+    <div class="tally"><span>받은 버섯${o.party > 1 ? ` (파티 보너스 ×${o.party.toFixed(1)})` : ''}</span><b data-v="${Math.round(o.mush)}">0</b></div>
     <div class="tally ${o.medals ? 'gold' : ''}"><span>${ICON.medal}훈장</span><b data-v="${o.medals}">0</b></div>
-    <div class="tally"><span>준 피해</span><b data-v="${o.dealt}">0</b></div>
-    ${o.kind === 'raid' && !o.win ? `<div class="tally"><span>아이비른의 남은 체력</span><b data-v="${o.left}">0</b></div>` : ''}
-    <div id="resUps"><span style="font-size:21px;color:var(--muted);line-height:1.5">${o.win ? (o.kind === 'stage' ? `지금 버섯 수확 배율 ×${(R.stageMult(g) * R.raidMult(g)).toFixed(2)}` : '레이드를 깰 때마다 농장 전체가 크게 자라요') : '막혔다면 농장에서 버섯밭과 소동물을 늘리고, 영웅에게 버섯을 먹여 레벨을 올려 보세요.'}</span></div>
-    ${isClient() ? '<div style="position:absolute;left:0;right:0;bottom:70px;text-align:center;font:700 24px var(--label);color:var(--muted)">방장이 농장으로 돌아가기를 기다리는 중…</div>' : `<button class="btn hot disp" id="resBtn" data-act="base">농장으로</button>`}`;
+    <div class="tally"><span>내가 준 피해</span><b data-v="${o.dealt}">0</b></div>
+    ${o.total > o.dealt ? `<div class="tally"><span>파티가 준 피해</span><b data-v="${o.total}">0</b></div>` : ''}
+    <div id="resUps"><span style="font-size:21px;color:var(--muted);line-height:1.5">${o.up ? `지금 내 버섯 수확 배율 ×${(R.stageMult(S) * R.raidMult(S)).toFixed(2)}` : o.win ? '보상은 내 농장에 들어갔어요.' : '막혔다면 농장에서 버섯밭과 소동물을 늘리고, 버섯을 먹여 레벨을 올려 보세요.'}</span></div>
+    <button class="btn hot disp" id="resBtn" data-act="afterBattle">${inParty() ? '파티 대기실로' : '농장으로'}</button>`;
   ui.tally = { t0: performance.now() }; SND.play(o.win ? 'win' : 'down');
 }
 function tickTally() { if (!ui.tally || scr !== 'result') return; const p = Math.min(1, (performance.now() - ui.tally.t0) / 1100); document.querySelectorAll('.tally b').forEach(b => { b.textContent = fmt(Math.round(+b.dataset.v * (1 - (1 - p) ** 3))) }); if (p < 1) SND.play('tally', 60); else ui.tally = null }
 
 /* ---------- 계획판 ---------- */
 function renderBoard() {
-  const g = cur(); if (!g) return; const ro = isClient();
+  const g = S; if (!g) return; const ro = false;
   let h = R.NODE_COLS.map((c, i) => `<div class="colLab disp" style="position:absolute;left:${140 + i * 300}px">${c}</div>`).join('');
   h += R.NODES.map(n => { const done = R.has(g, n.id), open = R.nodeOpen(g, n.id), x = 150 + n.col * 300, y = 760 - n.row * 220;
     return (n.row ? `<div style="position:absolute;left:${x + 118}px;top:${y + 150}px;width:4px;height:70px;background:${done ? 'var(--accent)' : 'var(--muted)'}"></div>` : '') + `<button class="note ${done ? 'done' : open ? 'open' : 'lockd'}" style="position:absolute;left:${x}px;top:${y}px" data-act="node" data-id="${n.id}" ${!open || ro ? 'disabled' : ''}><b>${n.name}</b><span>${done ? '열었어요' : `${ICON.medal}${n.cost}`}</span></button>` }).join('');
   $('#brdNodes').innerHTML = h;
-  $('#brdSide').innerHTML = `<h3>훈장</h3><div id="brdMedal">${ICON.medal}${g.medals}</div><p style="font-size:19px;color:var(--muted);line-height:1.5">보스 스테이지(5의 배수)를 넘으면 1개, 레이드를 깨면 2개를 얻어요. 아래 쪽지부터 차례로 열 수 있어요.</p>
-    <h3 style="margin-top:26px">지금 내 농장</h3><dl><dt>초당 버섯</dt><dd>${fmt(R.baseMps(g))}</dd><dt>돌파한 스테이지</dt><dd>${g.stage}</dd><dt>스테이지 배율</dt><dd>×${R.stageMult(g).toFixed(2)}</dd><dt>레이드 배율</dt><dd>×${R.raidMult(g).toFixed(2)}</dd><dt>누른 횟수</dt><dd>${fmt(g.stats.clicks)}</dd><dt>쓰다듬은 횟수</dt><dd>${fmt(g.stats.pets)}</dd><dt>황금 송로</dt><dd>${fmt(g.stats.golds)}</dd><dt>연 쪽지</dt><dd>${g.nodes.length} / ${R.NODES.length}</dd></dl>`;
-  $('#brdBack').classList.toggle('hidden', ro);
+  $('#brdSide').innerHTML = `<h3>훈장</h3><div id="brdMedal">${ICON.medal}${g.medals}</div><p style="font-size:19px;color:var(--muted);line-height:1.5">내 차례의 보스 스테이지(5의 배수)를 넘으면 1개, 내 단계의 레이드를 깨면 2개를 얻어요. 아래 쪽지부터 차례로 열 수 있어요.</p>
+    <h3 style="margin-top:26px">지금 내 농장</h3><dl><dt>내 캐릭터</dt><dd>${R.HEROES[g.hero].name} Lv ${g.lv}</dd><dt>초당 버섯</dt><dd>${fmt(R.baseMps(g))}</dd><dt>돌파한 스테이지</dt><dd>${g.stage}</dd><dt>스테이지 배율</dt><dd>×${R.stageMult(g).toFixed(2)}</dd><dt>레이드 배율</dt><dd>×${R.raidMult(g).toFixed(2)}</dd><dt>누른 횟수</dt><dd>${fmt(g.stats.clicks)}</dd><dt>쓰다듬은 횟수</dt><dd>${fmt(g.stats.pets)}</dd><dt>황금 송로</dt><dd>${fmt(g.stats.golds)}</dd><dt>연 쪽지</dt><dd>${g.nodes.length} / ${R.NODES.length}</dd></dl>`;
+  
 }
 
 /* ---------- 캔버스: 공통 ---------- */
@@ -298,7 +330,7 @@ function drawTitle(t) { ctx.drawImage(bgForest('title'), 0, 0); drawImg(pic(FULL
 /* ---------- 캔버스: 농장 ---------- */
 const STUMP = [610, 720], MUSH_AT = [[-90, -30, 62, 0], [10, -52, 86, 1], [100, -22, 58, 2], [-30, 10, 50, 1], [60, 22, 46, 0], [-140, 12, 40, 2], [150, 18, 38, 1], [-60, -70, 44, 2], [70, -84, 40, 0]];
 let squash = 0, sprites = [], spritesKey = '';
-function syncSprites(g) { const key = g.gens.join(); if (key === spritesKey) return; spritesKey = key; const old = sprites; sprites = []; R.GENS.forEach((G, i) => { if (G.kind !== 'a') return; const n = Math.min(3, g.gens[i]); for (let k = 0; k < n; k++) sprites.push(old.find(s => s.i === i && s.k === k) || { i, k, x: 150 + Math.random() * 950, y: 880 + Math.random() * 50, tx: 0, ty: 0, wait: Math.random() * 2, flip: false, heart: 0 }) }) }
+function syncSprites(g) { const key = g.gens.join(); if (key === spritesKey) return; spritesKey = key; const old = sprites; sprites = []; R.GENS.forEach((G, i) => { if (G.kind !== 'a') return; const n = Math.min(3, g.gens[i]); for (let k = 0; k < n; k++) sprites.push(old.find(s => s.i === i && s.k === k) || { i, k, x: 150 + Math.random() * 950, y: 800 + Math.random() * 180, tx: 0, ty: 0, wait: Math.random() * 2, flip: false, heart: 0 }) }) }
 function drawAnimal(sp, t) {
   const id = R.GENS[sp.i].id, c = GEN_COL[id], hop = sp.wait > 0 ? 0 : Math.abs(Math.sin(t / 110 + sp.k)) * 10; ctx.save(); ctx.translate(sp.x, sp.y - hop); if (sp.flip) ctx.scale(-1, 1);
   ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.beginPath(); ctx.ellipse(0, hop + 4, 38, 9, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
@@ -311,13 +343,13 @@ function drawAnimal(sp, t) {
 }
 function heart(x, y, s, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y + s * .9); ctx.bezierCurveTo(x - s * 1.4, y - s * .2, x - s * .6, y - s * 1.1, x, y - s * .3); ctx.bezierCurveTo(x + s * .6, y - s * 1.1, x + s * 1.4, y - s * .2, x, y + s * .9); ctx.fill(); ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3; ctx.stroke() }
 function drawFarm(t, dt) {
-  const g = cur(); ctx.drawImage(bgFarm(), 0, 0); if (!g) return; const hn = hostNow(); syncSprites(g);
+  const g = S; ctx.drawImage(bgFarm(), 0, 0); if (!g) return; const hn = now(); syncSprites(g);
   const tag = (txt, x, y) => { ctx.font = '700 18px "Noto Sans KR",sans-serif'; const w = ctx.measureText(txt).width + 22; ctx.fillStyle = '#f6ecd4'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3; ctx.fillRect(x - w / 2, y - 22, w, 30); ctx.strokeRect(x - w / 2, y - 22, w, 30); ctx.fillStyle = '#2b2118'; ctx.textAlign = 'center'; ctx.fillText(txt, x, y) };
   // 버섯밭들
   if (g.gens[4]) { ctx.fillStyle = '#8a5c3a'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; for (let r = 0; r < 3; r++) { ctx.fillRect(90, 560 + r * 44, 260, 12); ctx.strokeRect(90, 560 + r * 44, 260, 12); for (let i = 0; i < 5; i++) drawMush(120 + i * 50, 560 + r * 44, 22, '#8a5c3a') } ctx.fillRect(84, 540, 12, 150); ctx.fillRect(344, 540, 12, 150); tag(`표고 선반 ${g.gens[4]}`, 220, 720) }
   if (g.gens[6]) { ctx.fillStyle = 'rgba(200,225,235,.75)'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(880, 690); ctx.lineTo(880, 590); ctx.lineTo(1010, 520); ctx.lineTo(1140, 590); ctx.lineTo(1140, 690); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(1010, 520); ctx.lineTo(1010, 690); ctx.moveTo(880, 590); ctx.lineTo(1140, 590); ctx.stroke(); for (let i = 0; i < 4; i++) drawMush(915 + i * 62, 688, 30, '#6b4fa0'); tag(`달버섯 온실 ${g.gens[6]}`, 1010, 724) }
-  if (g.gens[0]) { for (let i = 0; i < Math.min(4, g.gens[0]); i++) { const x = 150 + i * 66, y = 820 + (i % 2) * 20; ctx.fillStyle = '#b9703a'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 24, y - 30); ctx.lineTo(x + 24, y - 30); ctx.lineTo(x + 17, y + 6); ctx.lineTo(x - 17, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke(); drawMush(x, y - 30, 26, '#c8432a') } tag(`송이 화분 ${g.gens[0]}`, 250, 888) }
-  if (g.gens[2]) { ctx.fillStyle = '#b98552'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(880, 800, 250, 56, 28); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e9d2a8'; ctx.beginPath(); ctx.ellipse(1128, 828, 16, 28, 0, 0, 7); ctx.fill(); ctx.stroke(); for (let i = 0; i < 5; i++) drawMush(910 + i * 46, 802, 24, '#c9a06a'); tag(`느타리 통나무 ${g.gens[2]}`, 1005, 892) }
+  if (g.gens[0]) { for (let i = 0; i < Math.min(4, g.gens[0]); i++) { const x = 150 + i * 66, y = 890 + (i % 2) * 22; ctx.fillStyle = '#b9703a'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 24, y - 30); ctx.lineTo(x + 24, y - 30); ctx.lineTo(x + 17, y + 6); ctx.lineTo(x - 17, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke(); drawMush(x, y - 30, 26, '#c8432a') } tag(`송이 화분 ${g.gens[0]}`, 250, 960) }
+  if (g.gens[2]) { ctx.fillStyle = '#b98552'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(880, 870, 250, 56, 28); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e9d2a8'; ctx.beginPath(); ctx.ellipse(1128, 898, 16, 28, 0, 0, 7); ctx.fill(); ctx.stroke(); for (let i = 0; i < 5; i++) drawMush(910 + i * 46, 872, 24, '#c9a06a'); tag(`느타리 통나무 ${g.gens[2]}`, 1005, 962) }
   // 그루터기
   const [sx, sy] = STUMP; squash = Math.max(0, squash - dt * 6);
   ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy + 96, 230, 34, 0, 0, 7); ctx.fill();
@@ -326,25 +358,22 @@ function drawFarm(t, dt) {
   const cnt = Math.min(MUSH_AT.length, 3 + Math.floor(Math.log10(g.total + 1)));
   MUSH_AT.slice(0, cnt).sort((a, b) => a[1] - b[1]).forEach(([dx, dy, s, c], i) => drawMush(sx + dx, sy + dy + 6, s * (1 + Math.sin(t / 600 + i) * .02), ['#c8432a', '#d9903a', '#b03c62'][c], squash));
   // 소동물
-  for (const sp of sprites) { if (sp.wait > 0) { sp.wait -= dt; if (sp.wait <= 0) { sp.tx = 130 + Math.random() * 1000; sp.ty = 790 + Math.random() * 140; if (Math.hypot(sp.tx - sx, sp.ty - sy - 60) < 250) sp.ty = 900 + Math.random() * 30 } } else { const dx = sp.tx - sp.x, dy = sp.ty - sp.y, d = Math.hypot(dx, dy); if (d < 6) sp.wait = 1 + Math.random() * 3; else { sp.x += dx / d * 70 * dt; sp.y += dy / d * 70 * dt; sp.flip = dx < 0 } } }
+  for (const sp of sprites) { if (sp.wait > 0) { sp.wait -= dt; if (sp.wait <= 0) { sp.tx = 130 + Math.random() * 1000; sp.ty = 800 + Math.random() * 200; if (Math.hypot(sp.tx - sx, sp.ty - sy - 60) < 250) sp.ty = 940 + Math.random() * 60 } } else { const dx = sp.tx - sp.x, dy = sp.ty - sp.y, d = Math.hypot(dx, dy); if (d < 6) sp.wait = 1 + Math.random() * 3; else { sp.x += dx / d * 70 * dt; sp.y += dy / d * 70 * dt; sp.flip = dx < 0 } } }
   sprites.slice().sort((a, b) => a.y - b.y).forEach(sp => { drawAnimal(sp, t); if (sp.heart > 0) { sp.heart -= dt; heart(sp.x, sp.y - 110 - (1.2 - sp.heart) * 30, 14, '#ff8fa3') } else if ((g.pets[sp.i] || 0) <= hn && sp.k === 0) heart(sp.x, sp.y - 104 + Math.sin(t / 250) * 5, 10, '#ffd0d8') });
   // 황금 송로
   if (g.gold && g.gold.until > hn) { const x = g.gold.x * 1200, y = g.gold.y * 1080, p = .5 + Math.sin(t / 120) * .5; ctx.fillStyle = `rgba(255,220,110,${.25 + p * .25})`; ctx.beginPath(); ctx.arc(x, y - 40, 70 + p * 10, 0, 7); ctx.fill(); drawMush(x, y, 60 + p * 4, '#f2c84b'); label('황금 송로!', x, y - 100, 28, '#f2c84b', 6) }
   drawFx(dt);
 }
 function farmClick(x, y) {
-  const g = cur(); if (!g || x > 1230) return; const hn = hostNow();
-  if (g.gold && g.gold.until > hn && Math.hypot(x - g.gold.x * 1200, y - (g.gold.y * 1080 - 40)) < 85) { if (isClient()) g.gold = null; farmAct({ t: 'gold', id: g.gold ? g.gold.id : 0 }); return }
-  for (const sp of sprites) if (Math.hypot(x - sp.x, y - (sp.y - 36)) < 56) { if ((g.pets[sp.i] || 0) <= hn) { if (isClient()) g.pets[sp.i] = hn + R.PET_CD; farmAct({ t: 'pet', i: sp.i }) } else { sp.heart = .5; SND.play('click') } return }
+  const g = S; if (!g || x > 1230) return; const t = now();
+  if (g.gold && g.gold.until > t && Math.hypot(x - g.gold.x * 1200, y - (g.gold.y * 1080 - 40)) < 85) { farmAct({ t: 'gold', id: g.gold.id }); return }
+  for (const sp of sprites) if (Math.hypot(x - sp.x, y - (sp.y - 36)) < 56) { if ((g.pets[sp.i] || 0) <= t) farmAct({ t: 'pet', i: sp.i }); else { sp.heart = .5; SND.play('click') } return }
   if (Math.hypot((x - STUMP[0]) / 1.25, y - STUMP[1] - 20) > 220) return;
-  const t = now(); clickTimes = clickTimes.filter(v => v > t - 1000); if (clickTimes.length >= 20) return; clickTimes.push(t);
-  const crit = Math.random() < R.CRIT_P; let got; const me = players().find(p => p.cid === CID); if (me) me.last = hn;
-  if (isClient()) { got = R.clickValue(g, hn, chorusN()) * (crit ? R.CRIT_X : 1); g.mush += got; g.stats.clicks++; ui.pend.n++; if (crit) ui.pend.c++ }
-  else got = R.clicks(S, t, 1, crit ? 1 : 0, chorusN());
+  clickTimes = clickTimes.filter(v => v > t - 1000); if (clickTimes.length >= 20) return; clickTimes.push(t);
+  const crit = Math.random() < R.CRIT_P, got = R.clicks(S, t, 1, crit ? 1 : 0);
   squash = 1; num('+' + fmt(got) + (crit ? '!' : ''), x, y - 20, crit ? 60 : 40, crit ? '#f2c84b' : '#fff', crit ? { d20: 1 } : null); burst(x, y, crit ? 6 : 2); SND.play(crit ? 'crit' : 'touch', 30); if (crit) shake = 6;
 }
 let clickTimes = [];
-setInterval(() => { if (isClient() && ui.pend.n && NET.link && NET.link.send({ t: 'click', n: ui.pend.n, c: ui.pend.c })) ui.pend = { n: 0, c: 0 } }, 160);
 
 /* ---------- 캔버스: 전투 ---------- */
 const disp = {}, hanim = {}, HERO_Y = [846, 874, 840, 870], SLOT_X = [300, 470, 700, 860];
@@ -353,16 +382,16 @@ function foePos(e) { const o = R.order(B), i = o.indexOf(e), F = R.FOES[e.type];
 function drawBattle(t, dt) {
   ctx.save(); if (shake > 0 && SET.shake) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake = Math.max(0, shake - dt * 60) } else shake = 0;
   ctx.drawImage(bgForest('battle'), 0, 0); if (!B) { ctx.restore(); return }
-  const sel = B.heroes.find(h => h.id === ui.sel), armS = ui.arm == null || !sel ? null : ui.arm === 'atk' ? { tg: 'foe' } : R.HEROES[sel.id].skills[ui.arm], pulse = .5 + Math.sin(t / 140) * .5;
+  const sel = B.heroes.find(h => h.id === ui.sel), armS = ui.arm == null || !sel ? null : ui.arm === 'atk' ? { tg: 'foe' } : R.HEROES[sel.ch].skills[ui.arm], pulse = .5 + Math.sin(t / 140) * .5;
   B.heroes.slice().sort((a, b) => hy(a) - hy(b)).forEach(h => {
     const a = hanim[h.id] || (hanim[h.id] = { lunge: 0, flash: 0 }); a.lunge *= Math.pow(.002, dt); a.flash = Math.max(0, a.flash - dt * 4);
-    const x = hx(h) + a.lunge + (a.flash > 0 ? (Math.random() - .5) * 8 : 0), y = hy(h), H = HERO_H[h.id], bob = h.down ? 0 : Math.sin(t / 420 + h.slot) * 5;
+    const x = hx(h) + a.lunge + (a.flash > 0 ? (Math.random() - .5) * 8 : 0), y = hy(h), H = HERO_H[h.ch], bob = h.down ? 0 : Math.sin(t / 420 + h.slot) * 5;
     ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(hx(h), y + 6, 90, 16, 0, 0, 7); ctx.fill();
     if (h.id === ui.sel && mine(h) && B.phase === 'party') { ctx.strokeStyle = '#e8b03a'; ctx.lineWidth = 8; ctx.beginPath(); ctx.ellipse(hx(h), y + 6, 104 + pulse * 6, 22, 0, 0, 7); ctx.stroke() }
-    if (armS && (armS.tg === 'ally' && !h.down || armS.tg === 'down' && h.down)) { ctx.strokeStyle = '#9fe08a'; ctx.lineWidth = 8; ctx.beginPath(); ctx.ellipse(hx(h), y + 6, 110 + pulse * 8, 24, 0, 0, 7); ctx.stroke() }
-    if (h.down) { ctx.save(); ctx.translate(x, y); ctx.rotate(-1.2); ctx.filter = 'grayscale(1) brightness(.7)'; drawImg(pic(FULL(h.id)), 0, 40, H * .9); ctx.restore(); ctx.filter = 'none' }
-    else { if (a.flash > 0) ctx.filter = 'brightness(1.8) saturate(.6)'; else if (h.done || !h.ap) ctx.filter = 'saturate(.55) brightness(.85)'; drawImg(pic(FULL(h.id)), x, y + bob, H); ctx.filter = 'none' }
-    const top = y - H - 26; bar(hx(h) - 70, top, 140, 12, h.hp / h.mhp, '#e0583a');
+    if (armS && armS.tg === 'ally' && !h.down) { ctx.strokeStyle = '#9fe08a'; ctx.lineWidth = 8; ctx.beginPath(); ctx.ellipse(hx(h), y + 6, 110 + pulse * 8, 24, 0, 0, 7); ctx.stroke() }
+    if (h.down) { ctx.save(); ctx.translate(x, y); ctx.rotate(-1.2); ctx.filter = 'grayscale(1) brightness(.7)'; drawImg(pic(FULL(h.ch)), 0, 40, H * .9); ctx.restore(); ctx.filter = 'none' }
+    else { if (a.flash > 0) ctx.filter = 'brightness(1.8) saturate(.6)'; else if (h.done || !h.ap) ctx.filter = 'saturate(.55) brightness(.85)'; drawImg(pic(FULL(h.ch)), x, y + bob, H); ctx.filter = 'none' }
+    const top = y - H - 26; bar(hx(h) - 70, top, 140, 12, h.hp / h.mhp, '#e0583a'); if (B.heroes.length > 1) label(mine(h) ? '나' : h.merc ? '용병' : (h.name || '친구'), hx(h), top - 8, 20, mine(h) ? '#f2c84b' : '#f6ecd4', 5, '"Noto Sans KR",sans-serif');
     if (h.bind && !h.down) { ctx.strokeStyle = '#3e6a2e'; ctx.lineWidth = 14; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(x, y - H * (.25 + i * .22), 84 - i * 6, 20, Math.sin(t / 300 + i) * .12, 0, 7); ctx.stroke() } }
     if (h.buf.taunt || h.buf.endure) { ctx.strokeStyle = h.buf.endure ? '#9fe08a' : '#e8b03a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x + 70, y - H * .5, 60, -1.2, 1.2); ctx.stroke() }
     h._r = [hx(h) - 90, y - H, 180, H + 20];
@@ -377,7 +406,7 @@ function drawBattle(t, dt) {
     const w = drawImg(pic(FULL(e.type)), x + (d.flash > 0 ? 6 : 0), y + bob, H, e.type !== 'ivy'); ctx.filter = 'none'; d.w = w || H; d.h = H; d.y = y;
     const top = y - H - 20, bw = F.boss ? 320 : 130; bar(x - bw / 2, top, bw, F.boss ? 18 : 12, e.hp / e.mhp, '#86c766'); label(fmt(e.hp), x, top - 6, 20, '#f6ecd4', 5);
     // 다음 행동
-    const it = e.intent; if (it) { const who = it.t && B.heroes.find(h => h.id === it.t), txt = R.INTENT[it.k] + (it.d ? ' ' + fmt(it.d * (e.weak ? .6 : 1)) : '') + (it.all ? ' 전체' : who ? ' → ' + R.HEROES[who.id].name : '');
+    const it = e.intent; if (it) { const who = it.t && B.heroes.find(h => h.id === it.t), txt = R.INTENT[it.k] + (it.d ? ' ' + fmt(it.d * (e.weak ? .6 : 1)) : '') + (it.all ? ' 전체' : who && B.heroes.length > 1 ? ' → ' + (mine(who) ? '나' : R.HEROES[who.ch].name) : '');
       ctx.font = '700 20px "Noto Sans KR",sans-serif'; const tw = ctx.measureText(txt).width + 28, by = top - 64; ctx.fillStyle = it.k === 'stun' ? '#d9cdb0' : it.d ? '#ffe1d6' : '#f6ecd4'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3; ctx.fillRect(x - tw / 2, by, tw, 34); ctx.strokeRect(x - tw / 2, by, tw, 34); ctx.fillStyle = it.d ? '#a8321c' : '#2b2118'; ctx.textAlign = 'center'; ctx.fillText(txt, x, by + 24);
       if (F.boss && R.foeShield(e)) label('방패를 들었다 · 받는 피해 −70%', x, by - 12, 24, '#cdbf9f', 6); else if (F.boss && R.foeWeak(e)) label('힘을 모으는 중 · 약점! 피해 +50%', x, by - 12, 26, '#f2c84b', 6) }
     if (e.stun) for (let i = 0; i < 3; i++) { const a = t / 200 + i * 2.1; ctx.fillStyle = '#f2c84b'; ctx.fillRect(x + Math.cos(a) * 40 - 6, y - H * .9 + Math.sin(a) * 8, 12, 12) }
@@ -392,17 +421,17 @@ function fx(evs) {
     if (e.k === 'hit') { const d = disp[e.id], x = d ? d.x : 1300, y = d ? d.y - d.h * .55 : 600; if (d) d.flash = 1;
       if (e.c) { num(e.d + '!', x, y, 60, '#f2c84b', { d20: 1, life: 1.1, max: 1.1 }); SND.play('crit', 60); shake = Math.max(shake, 8) } else { num(e.d, x, y, e.s ? 28 : 42, e.s ? '#a89a80' : e.w ? '#f2c84b' : '#fff'); SND.play('hit', 40) }
       if (e.f) num('협공!', x, y - 54, 24, '#9fd0ff'); puff(x, y, 5, ['#f6ecd4', '#e8b03a']) }
-    else if (e.k === 'act') { const h = hero(e.h); if (h) { (hanim[e.h] || (hanim[e.h] = { lunge: 0, flash: 0 })).lunge = 60; if (e.s !== 'atk') { num(e.n, hx(h), hy(h) - HERO_H[h.id] - 56, 38, '#fff', { life: 1.1, max: 1.1, rot: -.05 }); SND.play('skill', 80); puff(hx(h), hy(h) - 160, 10, [(SK_ICON[e.s] || ['#fff'])[0], '#f6ecd4']); if (e.s === 'tide') for (let i = 0; i < 40; i++) parts.push({ x: 950 + i * 22, y: 820, vx: 260, vy: -300 - Math.random() * 300, life: .7, c: '#7fb0e0', s: 14 }) } } }
+    else if (e.k === 'act') { const h = hero(e.h); if (h) { (hanim[e.h] || (hanim[e.h] = { lunge: 0, flash: 0 })).lunge = 60; if (e.s !== 'atk') { num(e.n, hx(h), hy(h) - HERO_H[h.ch] - 56, 38, '#fff', { life: 1.1, max: 1.1, rot: -.05 }); SND.play('skill', 80); puff(hx(h), hy(h) - 160, 10, [(SK_ICON[e.s] || ['#fff'])[0], '#f6ecd4']); if (e.s === 'tide') for (let i = 0; i < 40; i++) parts.push({ x: 950 + i * 22, y: 820, vx: 260, vy: -300 - Math.random() * 300, life: .7, c: '#7fb0e0', s: 14 }) } } }
     else if (e.k === 'eact') { const d = disp[e.id]; if (d) { d.lunge = e.i === 'stun' || e.i === 'aim' ? 0 : 70; num(R.INTENT[e.i], d.x, d.y - d.h - 120, 30, e.i === 'stun' ? '#cdbf9f' : '#ffb199', { rot: 0 }) } }
-    else if (e.k === 'hh') { const h = hero(e.h); if (h) { (hanim[e.h] || (hanim[e.h] = { lunge: 0, flash: 0 })).flash = 1; num('-' + e.d, hx(h), hy(h) - HERO_H[h.id] * .6, 40, '#ff8a7a'); SND.play('hurt', 60); shake = Math.max(shake, 7) } }
+    else if (e.k === 'hh') { const h = hero(e.h); if (h) { (hanim[e.h] || (hanim[e.h] = { lunge: 0, flash: 0 })).flash = 1; num('-' + e.d, hx(h), hy(h) - HERO_H[h.ch] * .6, 40, '#ff8a7a'); SND.play('hurt', 60); shake = Math.max(shake, 7) } }
     else if (e.k === 'die') { const d = disp[e.id], x = d ? d.x : 1300, y = d ? d.y - d.h * .4 : 700; puff(x, y, 18, ['#86c766', '#3e6a2e', '#f6ecd4']); SND.play('kill', 60); if (R.FOES[e.type].boss) shake = 26 }
-    else if (e.k === 'heal') { const h = hero(e.h); if (h) { num('+' + e.v, hx(h), hy(h) - HERO_H[h.id] * .7, 34, '#9fe08a'); SND.play('heal', 150) } }
+    else if (e.k === 'heal') { const h = hero(e.h); if (h) { num('+' + e.v, hx(h), hy(h) - HERO_H[h.ch] * .7, 34, '#9fe08a'); SND.play('heal', 150) } }
     else if (e.k === 'down') { const h = hero(e.h); if (h) num('쓰러짐!', hx(h), hy(h) - 200, 40, '#ff8a7a', { life: 1.2, max: 1.2 }); SND.play('down'); shake = 14 }
     else if (e.k === 'rev') { const h = hero(e.h); if (h) { num('일어났다!', hx(h), hy(h) - 240, 36, '#9fe08a'); puff(hx(h), hy(h) - 150, 14, ['#9fe08a', '#f6ecd4']) } }
     else if (e.k === 'vine') { const h = hero(e.h); if (h) num('묶임!', hx(h), hy(h) - 260, 34, '#86c766'); SND.play('vine', 80) }
     else if (e.k === 'slow') { const h = hero(e.h); if (h) num('둔화', hx(h), hy(h) - 260, 30, '#cfe0d8') }
     else if (e.k === 'dodge') { const h = hero(e.h); if (h) num('피했다!', hx(h), hy(h) - 240, 36, '#9fd0ff') }
-    else if (e.k === 'turn') { SND.play('wave'); ui.sel = null }
+    else if (e.k === 'turn') { SND.play('wave') }
     else if (e.k === 'ephase') { SND.play('boss', 400) }
     else if (e.k === 'start') { banner(B.kind === 'raid' ? '레이드!' : `스테이지 ${B.n}`, B.kind === 'raid' ? '아이비른의 체력을 깎아라' : R.regionOf(B.n), 1500) }
   }
@@ -414,10 +443,9 @@ function foeAt(x, y) { let best = null, bd = 1e9; if (!B) return null; for (cons
 function heroAt(x, y) { if (!B) return null; return B.heroes.find(h => h._r && x > h._r[0] && x < h._r[0] + h._r[2] && y > h._r[1] && y < h._r[1] + h._r[3]) || null }
 function battleClick(x, y) {
   if (!B || B.phase !== 'party' || y > 880) return; const sel = B.heroes.find(h => h.id === ui.sel), e = foeAt(x, y), h = heroAt(x, y);
-  const s = ui.arm == null || !sel ? null : ui.arm === 'atk' ? { tg: 'foe' } : R.HEROES[sel.id].skills[ui.arm];
-  if (s) { if (s.tg === 'foe' && e) { if (R.targets(B, sel).includes(e)) sendAct(sel.id, ui.arm, e.id); else { toast('앞을 막은 적부터 쳐야 해요'); SND.play('no') } } else if ((s.tg === 'ally' && h && !h.down) || (s.tg === 'down' && h && h.down)) sendAct(sel.id, ui.arm, h.id); return }
+  const s = ui.arm == null || !sel ? null : ui.arm === 'atk' ? { tg: 'foe' } : R.HEROES[sel.ch].skills[ui.arm];
+  if (s) { if (s.tg === 'foe' && e) { if (R.targets(B, sel).includes(e)) sendAct(sel.id, ui.arm, e.id); else { toast('앞을 막은 적부터 쳐야 해요'); SND.play('no') } } else if (s.tg === 'ally' && h && !h.down) sendAct(sel.id, ui.arm, h.id); return }
   if (e && sel && mine(sel) && canAct(sel)) { if (R.targets(B, sel).includes(e)) sendAct(sel.id, 'atk', e.id); else { toast('앞을 막은 적부터 쳐야 해요'); SND.play('no') } return }
-  if (h && mine(h)) { ui.sel = h.id; ui.arm = null; SND.play('click'); updateHud() }
 }
 cv.addEventListener('pointerdown', ev => { SND.init(); if (ovOpen() || dormant) return; const [x, y] = stagePt(ev); if (ev.button === 2) { ui.arm = null; updateHud(); return } if (scr === 'base') farmClick(x, y); else if (scr === 'battle') battleClick(x, y) });
 cv.addEventListener('pointermove', ev => { const [x, y] = stagePt(ev); let hit = false; if (scr === 'battle') hit = !!foeAt(x, y); else if (scr === 'base') hit = x < 1230 && (Math.hypot((x - STUMP[0]) / 1.25, y - STUMP[1] - 20) < 220 || sprites.some(sp => Math.hypot(x - sp.x, y - (sp.y - 36)) < 56)); cv.classList.toggle('hit', hit) });
@@ -429,7 +457,7 @@ document.addEventListener('keydown', e => {
   if (scr === 'base' && e.code === 'Space') { e.preventDefault(); if (!e.repeat) farmClick(STUMP[0] + (Math.random() - .5) * 200, STUMP[1] - 20 + (Math.random() - .5) * 60); return }
   if (scr !== 'battle' || !B) return;
   if (e.key >= '1' && e.key <= '4') tryAct(e.key === '1' ? 'atk' : +e.key - 2);
-  else if (e.key === 'Tab') { e.preventDefault(); const m = B.heroes.filter(h => mine(h) && canAct(h)); if (m.length) { const i = m.findIndex(h => h.id === ui.sel); ui.sel = m[(i + 1) % m.length].id; ui.arm = null; updateHud() } }
+  else if (e.key === 'Tab') e.preventDefault();
   else if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) click('endTurn') }
   else if (e.key === 'a' || e.key === 'A') click('auto');
 });
@@ -440,12 +468,13 @@ $('#volIn').addEventListener('input', e => { SET.vol = +e.target.value; saveSet(
 function click(a, el) {
   const d = el ? el.dataset : {};
   switch (a) {
-    case 'continue': loadSlot(+store.get('gv3_last')); break;
-    case 'slots': $('#slots').classList.toggle('hidden'); $('#joinBox').classList.add('hidden'); break;
-    case 'joinOpen': $('#joinBox').classList.toggle('hidden'); $('#slots').classList.add('hidden'); break;
+    case 'continue': loadSlot(+store.get('gv4_last')); break;
+    case 'slots': $('#slots').classList.toggle('hidden'); break;
     case 'slot': loadSlot(+d.i); break;
-    case 'delSlot': msg(`<h2>저장 ${+d.i + 1}을 지울까요?</h2><p>되돌릴 수 없어요.</p><button class="btn hot disp" data-act="delYes" data-i="${d.i}">지우기</button><button class="btn wood disp" data-act="closeOv">그만두기</button>`); break;
-    case 'delYes': store.del(slotKey(+d.i)); if (store.get('gv3_last') === d.i) store.del('gv3_last'); openOv(''); renderTitle(); break;
+    case 'delSlot': msg(`<h2>저장 ${+d.i + 1}을 지울까요?</h2><p>캐릭터와 농장이 사라지고 되돌릴 수 없어요.</p><button class="btn hot disp" data-act="delYes" data-i="${d.i}">지우기</button><button class="btn wood disp" data-act="closeOv">그만두기</button>`); break;
+    case 'delYes': store.del(slotKey(+d.i)); if (store.get('gv4_last') === d.i) store.del('gv4_last'); openOv(''); renderTitle(); break;
+    case 'pickCh': readName(); ui.pickCh = d.id; renderPick(); break;
+    case 'newChar': newChar(ui.pickCh); break;
     case 'quit': location.href = '../../'; break;
     case 'settings': renderSet(); openOv('set'); break;
     case 'closeOv': openOv(''); break;
@@ -453,66 +482,77 @@ function click(a, el) {
     case 'toTitle': openOv(''); leaveAll(); break;
     case 'shake': SET.shake = !SET.shake; saveSet(); renderSet(); break;
     case 'fs': toggleFs(); break;
-    case 'join': readName(); joinRoom($('#codeIn').value); break;
-    case 'host': hostRoom(); break;
+    case 'party': ui.prep = 'party'; go('prep'); break;
+    case 'join': joinParty($('#codeIn').value); break;
+    case 'host': createParty(); break;
+    case 'leaveParty': leaveParty(); break;
+    case 'ptKind': if (isLeader()) { PT.kind = d.k === 'raid' && S.stage >= 5 ? 'raid' : 'stage'; clampTarget(); sendPT(); renderParty() } break;
+    case 'ptStep': if (isLeader()) { if (PT.kind === 'raid') PT.lv += +d.d; else PT.n += +d.d; clampTarget(); sendPT(); renderParty() } break;
     case 'tab': ui.tab = d.t; document.querySelectorAll('#shopTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === d.t)); shopKey = ''; renderFarm(); break;
     case 'qty': ui.qty = d.q; document.querySelectorAll('#qty button').forEach(b => b.classList.toggle('on', b.dataset.q === d.q)); shopKey = ''; renderFarm(); break;
     case 'buy': farmAct({ t: 'buy', i: +d.i, q: ui.qty === 'max' ? 'max' : +ui.qty }); break;
     case 'upg': farmAct({ t: 'upg', id: d.id }); break;
-    case 'lv': farmAct({ t: 'lv', id: d.id }); break;
+    case 'lv': farmAct({ t: 'lv' }); break;
     case 'board': go('board'); break;
-    case 'base': if (!isClient()) go('base', () => { B = null; out = null }); break;
-    case 'prep': if (isClient()) break; ui.kind = d.kind || 'stage'; ui.pick = -1; go('prep'); break;
-    case 'pickSlot': if (isClient()) break; ui.pick = ui.pick === +d.i ? -1 : +d.i; renderPrep(); break;
-    case 'pickHero': if (isClient() || ui.pick < 0) break; R.setParty(S, ui.pick, d.id); for (const h in owners) if (!S.party.includes(h)) delete owners[h]; ui.pick = -1; save(); renderPrep(); sendState(); break;
-    case 'claim': if (isClient()) NET.link && NET.link.send({ t: 'claim', hero: d.id }); else { claim(CID, d.id); renderPrep(); sendState() } break;
-    case 'start': startBattle(); break;
-    case 'node': { const r = R.openNode(S, d.id); if (typeof r === 'string') { toast(r); SND.play('no') } else { SND.play('lv'); save(); renderBoard(); sendState() } break }
-    case 'selHero': if (B) { const h = B.heroes.find(x => x.id === d.id), s = ui.arm == null ? null : ui.arm === 'atk' ? null : R.HEROES[ui.sel] && R.HEROES[ui.sel].skills[ui.arm]; if (s && (s.tg === 'ally' && !h.down || s.tg === 'down' && h.down)) sendAct(ui.sel, ui.arm, h.id); else if (mine(h)) { ui.sel = h.id; ui.arm = null; updateHud() } } break;
+    case 'base': go('base'); break;
+    case 'afterBattle': if (NET.mode !== 'host' || !B || B.end) B = null; out = null; if (inParty()) { ui.prep = 'party'; go('prep') } else go('base'); break;
+    case 'prep': if (!inParty()) soloBattle(d.kind || 'stage'); break;
+    case 'start': if (isLeader()) partyBattle(); break;
+    case 'node': { const r = R.openNode(S, d.id); if (typeof r === 'string') { toast(r); SND.play('no') } else { SND.play('lv'); save(); renderBoard(); sendMe() } break }
+    case 'selHero': if (B) { const h = B.heroes.find(x => x.id === d.id), sel = B.heroes.find(x => x.id === ui.sel), s = ui.arm == null || ui.arm === 'atk' || !sel ? null : R.HEROES[sel.ch].skills[ui.arm]; if (s && s.tg === 'ally' && h && !h.down) sendAct(ui.sel, ui.arm, h.id) } break;
     case 'doAct': tryAct(d.a === 'atk' ? 'atk' : +d.a); break;
-    case 'endTurn': if (B && B.phase === 'party') { ui.arm = null; if (isClient()) NET.link && NET.link.send({ t: 'end' }); else hostBattle({ t: 'end' }, CID) } break;
-    case 'auto': if (B) { const on = !(B.auto && B.auto[CID]); if (isClient()) NET.link && NET.link.send({ t: 'auto', on }); else hostBattle({ t: 'auto', on }, CID) } break;
+    case 'endTurn': if (B && B.phase === 'party') { ui.arm = null; if (NET.mode === 'client') NET.link && NET.link.send({ t: 'end' }); else hostBattle({ t: 'end' }, CID) } break;
+    case 'auto': if (B) { const on = !(B.auto && B.auto[CID]); if (NET.mode === 'client') NET.link && NET.link.send({ t: 'auto', on }); else hostBattle({ t: 'auto', on }, CID) } break;
     case 'reload': location.reload(); break;
   }
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; SND.init(); if (!['doAct', 'buy', 'upg', 'lv', 'selHero'].includes(el.dataset.act)) SND.play('click'); e.stopPropagation(); click(el.dataset.act, el) });
 document.addEventListener('change', e => { if (e.target.id === 'nameIn') readName() });
-function readName() { myName = ($('#nameIn').value.trim() || '농장지기').slice(0, 10); store.set('gv2_name', myName); const me = NET.players.find(p => p.cid === CID); if (me) me.name = myName }
-function claim(cid, hero) { if (!S.party.includes(hero)) return; if (owners[hero] === cid) delete owners[hero]; else if (!owners[hero]) owners[hero] = cid }
+function readName() { const el = $('#nameIn'); if (!el) return; myName = (el.value.trim() || '모험가').slice(0, 10); store.set('gv2_name', myName) }
 // 툴팁
 const tip = $('#tip');
 document.addEventListener('pointermove', e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (!el) { tip.style.display = 'none'; return } if (tip.dataset.src !== el.dataset.tip) { tip.dataset.src = el.dataset.tip; tip.innerHTML = el.dataset.tip } tip.style.display = 'block'; const r = $('#stage').getBoundingClientRect(), k = 1920 / r.width; let x = (e.clientX - r.left) * k + 24, y = (e.clientY - r.top) * k - tip.offsetHeight - 16; if (x + tip.offsetWidth > 1900) x = 1900 - tip.offsetWidth; if (y < 10) y = (e.clientY - r.top) * k + 30; tip.style.left = x + 'px'; tip.style.top = y + 'px' });
 
 
 
-/* ---------- 진행 (방장·혼자) ---------- */
-function startBattle() {
-  for (const h in owners) if (!S.party.includes(h) || !NET.players.some(p => p.cid === owners[h])) delete owners[h];
-  B = R.startBattle(S, ui.kind, owners, CID); out = null; ui.evq = []; ui.sel = null; ui.arm = null; for (const k in disp) delete disp[k]; stepT = 0; turnT = 0;
-  go('battle', () => { drain(); flush() });
+/* ---------- 전투 진행 (혼자이거나 파티장일 때 이 브라우저가 돌린다) ---------- */
+function beginBattle(b) { B = b; out = null; ui.evq = []; ui.sel = null; ui.arm = null; for (const k in disp) delete disp[k]; stepT = 0; turnT = 0 }
+function soloBattle(kind) {
+  if (kind === 'raid' && !R.raidOpen(S)) return;
+  beginBattle(R.startBattle(kind, kind === 'raid' ? S.raid.lv : S.stage + 1, [myInfo()])); go('battle', () => { drain(); flush() });
 }
-let saveAcc = 0, stAcc = 0, stepT = 0, turnT = 0, bAcc = 0;
-function hostTick(dt) {
-  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save() } }
-  if (scr === 'battle' && B && !paused) {
-    if (B.end) { if (!B.applied) { B.applied = true; out = R.applyBattle(S, B); save(); banner(out.win ? '승리!' : '물러난다…', '', 1300); setTimeout(() => go('result'), 1400) } }
-    else {
-      stepT += dt;
-      if (B.phase === 'party') {
-        const gone = h => !NET.players.some(p => p.cid === h.owner), auto = B.heroes.find(h => !h.down && !h.done && h.ap > 0 && (B.auto[h.owner] || gone(h)));
-        if (auto && stepT > .45) { stepT = 0; if (!R.aiAct(B, auto.id)) auto.done = true; drain(); flush() }
-        if (NET.players.length > 1) { turnT += dt; B.left = Math.max(0, 60 - turnT); if (B.left <= 0) B.heroes.forEach(h => h.done = true) } else B.left = null;
-        if (!B.end && R.partyDone(B) && stepT > .5) { stepT = 0; turnT = 0; R.beginEnemy(B); drain(); flush() }
-      } else if (B.phase === 'enemy' && stepT > .62) { stepT = 0; turnT = 0; R.enemyStep(B); drain(); flush() }
-      bAcc += dt; if (bAcc > .5) { bAcc = 0; flush() }
-    }
+function clampTarget() { if (!PT) return; PT.n = Math.max(1, Math.min(S.stage + 1, PT.n | 0)); PT.lv = Math.max(0, Math.min(S.raid.lv, PT.lv | 0)); if (PT.kind === 'raid' && S.stage < 5) PT.kind = 'stage' }
+function partyBattle() {
+  if (!isLeader() || (B && !B.end)) return; PT.members[0] = myInfo(); clampTarget();
+  beginBattle(R.startBattle(PT.kind, PT.kind === 'raid' ? PT.lv : PT.n, PT.members)); PT.busy = true; sendPT(); go('battle', () => { drain(); flush() });
+}
+let saveAcc = 0, stepT = 0, turnT = 0, bAcc = 0, meAcc = 0, lastMe = '';
+function tick(dt) {
+  if (S && scr !== 'title' && !(scr === 'prep' && ui.prep === 'pick')) { if (R.farmTick(S, now(), dt) === 'gold' && scr === 'base') SND.play('weak'); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save() } }
+  if (inParty()) { meAcc += dt; if (meAcc > 2) { meAcc = 0; sendMe() } }
+  if (B && !B.end && NET.mode !== 'client' && !paused) {
+    stepT += dt;
+    if (B.phase === 'party') {
+      const here = h => h.owner && (h.owner === CID || (PT && PT.members.some(m => m.cid === h.owner))), auto = B.heroes.find(h => !h.down && !h.done && h.ap > 0 && (h.merc || !here(h) || B.auto[h.owner]));
+      if (auto && stepT > .45) { stepT = 0; if (!R.aiAct(B, auto.id)) auto.done = true; drain(); flush() }
+      if (B.heroes.filter(h => !h.merc).length > 1) { turnT += dt; B.left = Math.max(0, 45 - turnT); if (B.left <= 0) B.heroes.forEach(h => h.done = true) } else B.left = null;
+      if (!B.end && R.partyDone(B) && stepT > .5) { stepT = 0; turnT = 0; R.beginEnemy(B); drain(); flush() }
+    } else if (B.phase === 'enemy' && stepT > .62) { stepT = 0; turnT = 0; R.enemyStep(B); drain(); flush() }
+    bAcc += dt; if (bAcc > .5) { bAcc = 0; flush() }
   }
-  if (NET.mode === 'host' && scr !== 'battle') { stAcc += dt; if (stAcc > .5) { stAcc = 0; sendState() } }
 }
-function flush() { const ev = ui.evq; ui.evq = []; fx(ev); updateHud(); if (NET.mode === 'host' && B) hostSend({ to: '*', d: { t: 'b', B, ev } }) }
+function flush() { const ev = ui.evq; ui.evq = []; if (NET.mode === 'host' && B) hostSend({ to: '*', d: { t: 'b', B, ev } }); fx(ev); updateHud(); checkEnd() }
+// 전투가 끝나면 각자 자기 저장에 결과를 한 번만 반영한다
+function checkEnd() {
+  if (!B || !B.end || ui.applied === B.bid) return; ui.applied = B.bid;
+  if (!B.heroes.some(h => h.owner === CID)) return;
+  out = R.applyBattle(S, B, CID); save(); sendMe(); banner(out.win ? '승리!' : '물러난다…', '', 1300);
+  if (isLeader()) { PT.busy = false; PT.members[0] = myInfo(); clampTarget(); sendPT() }
+  setTimeout(() => { if (out) go('result') }, 1400);
+}
 
-/* ---------- 네트워크 ---------- */
-const RELAY = 'wss://augyut-relay.jetsomk22.workers.dev', GAME = 'grove2';
+/* ---------- 파티 네트워크 ---------- */
+const RELAY = 'wss://augyut-relay.jetsomk22.workers.dev', GAME = 'grove3';
 function genCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)]; return c }
 function openLink(url, h) {
   const L = { ws: null, closed: false, tries: 0, send(o) { if (L.ws && L.ws.readyState === 1) { L.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); return true } return false }, close() { L.closed = true; clearInterval(L.ka); try { L.ws && L.ws.close() } catch (e) { } } };
@@ -523,58 +563,64 @@ function openLink(url, h) {
 }
 
 function hostSend(o) { return NET.link ? NET.link.send(o) : false }
-function sendState(to) { if (NET.mode !== 'host') return; hostSend({ to: to || '*', d: { t: 'st', scr, S, owners, players: NET.players, out, kind: ui.kind, code: NET.code, now: now() } }) }
-function hostRoom(tries) {
-  tries = tries || 0; if (tries > 5) { toast('방을 만들지 못했어요. 잠시 뒤 다시 해 주세요'); return }
-  const code = genCode(); if (!tries) toast('방을 여는 중…'); let ready = false;
+function sendPT(to) { if (!isLeader() || !PT) return; hostSend({ to: to || '*', d: { t: 'pt', P: PT } }); if (scr === 'prep' && ui.prep === 'party') renderParty() }
+function sendMe() { if (!inParty() || !S) return; const m = myInfo(), k = JSON.stringify(m); if (k === lastMe) return; lastMe = k; if (isLeader()) { PT.members[0] = m; clampTarget(); sendPT() } else NET.link && NET.link.send({ t: 'me', m }) }
+function cleanM(m, cid) { m = m || {}; return { cid, name: String(m.name || '친구').slice(0, 10) || '친구', ch: R.HEROES[m.ch] ? m.ch : 'hanato', lv: Math.max(1, Math.min(9999, m.lv | 0)), nodes: (Array.isArray(m.nodes) ? m.nodes : []).filter(x => R.NODE[x]).slice(0, 40), stage: Math.max(0, m.stage | 0), raidLv: Math.max(0, m.raidLv | 0) } }
+function partyReset() { NET.mode = 'solo'; NET.link = null; NET.code = null; NET.lost = false; PT = null; lastMe = '' }
+function createParty(tries) {
+  tries = tries || 0; if (tries > 5) { toast('파티를 만들지 못했어요. 잠시 뒤 다시 해 주세요'); return }
+  const code = genCode(); if (!tries) toast('파티를 여는 중…'); let ready = false;
   const link = openLink(`${RELAY}/room/${GAME}/${code}?role=host&cid=${CID}`, {
     onmsg(m) {
-      if (m.t === 'taken') { link.close(); hostRoom(tries + 1); return }
-      if (m.t === 'welcome') { const here = new Set(m.clients || []); if (!ready) { ready = true; NET.mode = 'host'; NET.code = code; NET.link = link; NET.lost = false; toast('방이 열렸어요. 위의 코드를 친구에게 알려 주세요') } else { NET.lost = false; NET.players = NET.players.filter(p => p.cid === CID || here.has(p.cid)) } sendState(); return }
-      if (m.t === 'from' && typeof m.cid === 'string') { onHostData(m.cid, m.d); return }
-      if (m.t === 'left') dropPlayer(m.cid);
+      if (m.t === 'taken') { link.close(); createParty(tries + 1); return }
+      if (m.t === 'welcome') { const here = new Set(m.clients || []);
+        if (!ready) { ready = true; NET.mode = 'host'; NET.code = code; NET.link = link; NET.lost = false; PT = { code, leader: CID, members: [myInfo()], kind: 'stage', n: S.stage + 1, lv: S.raid.lv, busy: false }; toast('파티가 열렸어요. 코드를 친구에게 알려 주세요'); if (scr === 'prep') renderParty() }
+        else { NET.lost = false; PT.members = PT.members.filter(p => p.cid === CID || here.has(p.cid)) } sendPT(); return }
+      if (m.t === 'from' && typeof m.cid === 'string') { onLeaderData(m.cid, m.d); return }
+      if (m.t === 'left') dropMember(m.cid);
     },
-    onclose(e) { if (e.code === 4001) return false; if (e.code === 4000) { msg('<h2>연결을 넘겼어요</h2><p>다른 곳에서 이 방을 열었어요. 이 화면은 혼자 하기로 돌아갑니다.</p><button class="btn hot disp" data-act="closeOv">알겠어요</button>'); soloAgain(); return false } if (!ready) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
+    onclose(e) { if (e.code === 4001) return false; if (e.code === 4000) { partyOver('다른 곳에서 이 파티를 다시 열었어요. 이 화면의 파티는 끝났어요.'); return false } if (!ready) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
   });
 }
-function soloAgain() { NET.mode = 'solo'; NET.link = null; NET.code = null; NET.players = NET.players.filter(p => p.cid === CID); owners = {}; if (B) B.heroes.forEach(h => h.owner = CID) }
-function dropPlayer(cid) { const i = NET.players.findIndex(p => p.cid === cid); if (i < 1) return; toast(`${NET.players[i].name}님이 나갔어요`); NET.players.splice(i, 1); for (const h in owners) if (owners[h] === cid) delete owners[h]; if (B) B.heroes.forEach(h => { if (h.owner === cid) h.owner = CID }); if (scr === 'prep') renderPrep(); sendState() }
-const bucket = {};
-function onHostData(cid, d) {
-  if (!d || typeof d !== 'object') return; let p = NET.players.find(x => x.cid === cid);
-  if (d.t === 'hello') { const name = String(d.name || '친구').slice(0, 10) || '친구';
-    if (!p) { if (NET.players.length >= 4) { hostSend({ to: cid, d: { t: 'reject', reason: '방이 가득 찼어요 (최대 4명)' } }); setTimeout(() => hostSend({ kick: cid }), 1200); return } const used = new Set(NET.players.map(x => x.color)); NET.players.push({ cid, name, last: 0, color: COLORS.find(c => !used.has(c)) || COLORS[1] }); toast(`${name}님이 들어왔어요`); SND.play('wave') } else p.name = name;
-    bucket[cid] = { tok: 30, at: now() }; sendState(cid); if (B && scr === 'battle') hostSend({ to: cid, d: { t: 'b', B, ev: [] } }); if (scr === 'prep') renderPrep(); return }
-  if (!p) return;
-  if (d.t === 'click') { const b = bucket[cid] || (bucket[cid] = { tok: 30, at: now() }), t = now(); b.tok = Math.min(40, b.tok + (t - b.at) / 1000 * 22); b.at = t; const n = Math.max(0, Math.min(b.tok | 0, d.n | 0)); if (!n) return; b.tok -= n; const c = Math.max(0, Math.min(n, d.c | 0, Math.ceil(n * .25) + 1)); p.last = t; const got = R.clicks(S, t, n, c, chorusN()); if (scr === 'base') { for (let i = 0; i < Math.min(4, n); i++) num('+' + fmt(got / n), STUMP[0] + (Math.random() - .5) * 260, STUMP[1] - 60 + (Math.random() - .5) * 80, 30, p.color); squash = 1; SND.play('hit', 80) } }
-  else if (['buy', 'upg', 'lv', 'pet', 'gold'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
-  else if (d.t === 'claim') { claim(cid, String(d.hero)); if (scr === 'prep') renderPrep(); sendState() }
-  else if (d.t === 'act' || d.t === 'end' || d.t === 'auto') hostBattle(d, cid);
-  else if (d.t === 'leave') { dropPlayer(cid); hostSend({ kick: cid }) }
+function dropMember(cid) { if (!PT) return; const i = PT.members.findIndex(p => p.cid === cid); if (i < 1) return; toast(`${PT.members[i].name}님이 파티를 나갔어요`); PT.members.splice(i, 1); sendPT() }
+function onLeaderData(cid, d) {
+  if (!d || typeof d !== 'object' || !PT) return; const i = PT.members.findIndex(x => x.cid === cid);
+  if (d.t === 'hello' || d.t === 'me') { const m = cleanM(d.m, cid);
+    if (i < 0) { if (d.t !== 'hello') return; if (PT.members.length >= 4) { hostSend({ to: cid, d: { t: 'reject', reason: '파티가 가득 찼어요 (최대 4명)' } }); setTimeout(() => hostSend({ kick: cid }), 1200); return } PT.members.push(m); toast(`${m.name}님이 파티에 들어왔어요`); SND.play('wave') } else PT.members[i] = m;
+    sendPT(); if (d.t === 'hello' && B && !B.end && B.heroes.some(h => h.owner === cid)) hostSend({ to: cid, d: { t: 'b', B, ev: [] } }); return }
+  if (i < 0) return;
+  if (d.t === 'act' || d.t === 'end' || d.t === 'auto') hostBattle(d, cid);
+  else if (d.t === 'leave') { dropMember(cid); hostSend({ kick: cid }) }
 }
-function joinRoom(code) {
-  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 4) { toast('방 코드는 4글자예요'); return }
-  toast('방에 들어가는 중…'); let joined = false, rejected = false;
+function joinParty(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 4) { toast('파티 코드는 4글자예요'); return }
+  toast('파티에 들어가는 중…'); let joined = false, rejected = false; ui.joinCode = '';
   const link = openLink(`${RELAY}/room/${GAME}/${code}?role=client&cid=${CID}`, {
     onmsg(m) {
-      if (m.t === 'nohost') { if (!joined) toast('그 코드의 방을 찾을 수 없어요'); return }
-      if (m.t === 'joined') { if (!joined) { joined = true; NET.mode = 'client'; NET.code = code; NET.link = link } NET.lost = false; link.send({ t: 'hello', name: myName }); return }
-      if (m.t === 'hostgone') { NET.lost = true; toast('방장의 연결이 끊겼어요. 돌아오기를 기다리는 중…'); return }
-      if (m.t === 'hostback') { NET.lost = false; link.send({ t: 'hello', name: myName }); return }
-      if (m.t === 'st') { const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; owners = m.owners || {}; if (m.scr !== 'battle') B = null; if (first || m.scr !== scr) go(m.scr); else if (scr === 'prep') renderPrep(); else if (scr === 'board') renderBoard() }
-      else if (m.t === 'b') { B = m.B; if (scr !== 'battle' && RS) { RS.scr = 'battle'; show('battle') } fx(m.ev || []); updateHud() }
-      else if (m.t === 'goldfx') goldFx(m.r); else if (m.t === 'petfx') petFx(m.i, m.got);
+      if (m.t === 'nohost') { if (!joined) toast('그 코드의 파티를 찾을 수 없어요'); return }
+      if (m.t === 'joined') { if (!joined) { joined = true; NET.mode = 'client'; NET.code = code; NET.link = link } NET.lost = false; lastMe = JSON.stringify(myInfo()); link.send({ t: 'hello', m: myInfo() }); return }
+      if (m.t === 'hostgone') { NET.lost = true; toast('파티장의 연결이 끊겼어요. 돌아오기를 기다리는 중…'); if (scr === 'prep') renderParty(); return }
+      if (m.t === 'hostback') { NET.lost = false; link.send({ t: 'hello', m: myInfo() }); return }
+      if (m.t === 'pt') { PT = m.P; if (scr === 'prep' && ui.prep === 'party') renderParty() }
+      else if (m.t === 'b') { const nb = m.B; if (!nb || !nb.heroes.some(h => h.owner === CID)) return; const fresh = !B || B.bid !== nb.bid; if (fresh) { if (ui.applied === nb.bid) return; beginBattle(nb); go('battle', () => { fx(m.ev || []); updateHud(); checkEnd() }) } else { B = nb; if (scr === 'battle') { fx(m.ev || []); updateHud() } checkEnd() } }
       else if (m.t === 'err') { toast(m.msg); SND.play('no') }
-      else if (m.t === 'reject') { rejected = true; link.close(); toast(m.reason); backToTitle() }
+      else if (m.t === 'bye') { rejected = true; partyOver('파티장이 파티를 해산했어요.') }
+      else if (m.t === 'reject') { rejected = true; link.close(); toast(m.reason); partyReset(); if (scr === 'prep') renderParty() }
     },
     onclose(e) {
       if (rejected) return false;
-      if (e.code === 4000 || e.code === 4002 || e.code === 4004 || e.code === 4001) { if (joined) { const why = e.code === 4000 ? '다른 곳에서 같은 자리로 접속했어요.' : e.code === 4004 ? '방장이 방을 떠났어요.' : '방에서 나오게 됐어요.'; msg(`<h2>연결이 끝났어요</h2><p>${why}</p><button class="btn hot disp" data-act="closeOv">타이틀로</button>`); backToTitle() } return false }
+      if (e.code === 4000 || e.code === 4002 || e.code === 4004 || e.code === 4001) { if (joined) partyOver(e.code === 4000 ? '다른 곳에서 같은 자리로 접속했어요. 이 화면의 파티는 끝났어요.' : e.code === 4004 ? '파티장이 떠나 파티가 해산됐어요.' : '파티에서 나오게 됐어요.'); return false }
       if (!joined) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
   });
 }
-function backToTitle() { try { NET.link && NET.link.close() } catch (e) { } NET.mode = 'solo'; NET.link = null; NET.code = null; NET.players = []; RS = null; B = null; owners = {}; S = null; slot = -1; show('title') }
-function leaveAll() { if (isClient()) { try { NET.link.send({ t: 'leave' }) } catch (e) { } } else save(); const l = NET.link; setTimeout(() => { try { l && l.close() } catch (e) { } }, 120); NET.link = null; NET.mode = 'solo'; NET.code = null; RS = null; B = null; owners = {}; S = null; slot = -1; go('title') }
+// 파티가 끝났다. 내 캐릭터와 농장은 그대로다
+function partyOver(why) {
+  try { NET.link && NET.link.close() } catch (e) { } const inFight = B && !B.end && B.heroes.length > 1; partyReset();
+  if (why) msg(`<h2>파티가 끝났어요</h2><p>${why}</p><p>내 캐릭터와 농장은 그대로예요.</p><button class="btn hot disp" data-act="closeOv">알겠어요</button>`);
+  if (inFight || scr === 'battle') { B = null; out = null; go('base') } else if (scr === 'prep') renderParty();
+}
+function leaveParty() { if (!inParty()) return; if (NET.mode === 'client') { try { NET.link.send({ t: 'leave' }) } catch (e) { } } else hostSend({ to: '*', d: { t: 'bye' } }); const l = NET.link; setTimeout(() => { try { l && l.close() } catch (e) { } }, 150); const inFight = B && !B.end; partyReset(); if (inFight) { B = null; go('base') } else if (scr === 'prep') renderParty(); toast('파티에서 나왔어요') }
+function leaveAll() { save(); if (inParty()) { if (NET.mode === 'client') { try { NET.link.send({ t: 'leave' }) } catch (e) { } } else hostSend({ to: '*', d: { t: 'bye' } }); const l = NET.link; setTimeout(() => { try { l && l.close() } catch (e) { } }, 150); partyReset() } B = null; out = null; S = null; slot = -1; go('title') }
 
 /* ---------- 창 크기·다른 탭 ---------- */
 function fit() { const w = innerWidth, h = innerHeight, k = Math.min(w / 1920, h / 1080), st = $('#stage'); st.style.transform = `translate(${-960 * k}px,${-540 * k}px) scale(${k})`; $('#pcOnly').style.display = (w < 900 || h > w) ? 'flex' : 'none' }
@@ -591,10 +637,10 @@ addEventListener('pagehide', save); document.addEventListener('visibilitychange'
 let farmAcc = 0;
 function frame(t) {
   const dt = Math.min(.25, (t - lastT) / 1000); lastT = t;
-  if (!dormant) { if (!isClient()) hostTick(dt); else if (RS && RS.S) { const x = R.mps(RS.S, hostNow()) * dt; RS.S.mush += x; RS.S.total += x } }
+  if (!dormant) tick(dt);
   if (scr === 'title') drawTitle(t); else if (scr === 'battle') drawBattle(t, dt); else if (scr === 'base') { ctx.save(); if (shake > 0 && SET.shake) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake = Math.max(0, shake - dt * 60) } drawFarm(t, dt); ctx.restore() } else ctx.clearRect(0, 0, 1920, 1080);
   if (scr === 'base') { farmAcc += dt; if (farmAcc > .12) { farmAcc = 0; renderFarm() } }
   tickTally(); requestAnimationFrame(frame);
 }
 show('title'); requestAnimationFrame(frame);
-{ const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (room) { $('#joinBox').classList.remove('hidden'); $('#codeIn').value = room } }
+{ const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (room.length === 4) { ui.joinCode = room; $('#slots').classList.remove('hidden'); toast('캐릭터를 고르면 파티 ' + room + '에 참가할 수 있어요') } }
