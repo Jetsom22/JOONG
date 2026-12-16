@@ -7,6 +7,10 @@
 //   손님  → 서버: 아무 JSON       → 방장에게 {t:'from', cid, d}
 //   서버  → 방장: {t:'welcome', clients}, {t:'left', cid}, {t:'taken'}
 //   서버  → 손님: {t:'joined'}, {t:'nohost'}, {t:'hostgone'}, {t:'hostback'}
+// 방장 없는 저장형 방(role=peer): 서버가 리더 한 명을 정하고, 리더가 보낸 상태를 DO 저장소에 보관한다.
+//   peer → 서버: {to:'*'|cid, d}, {save:<JSON>} (리더만)
+//   서버 → peer: {t:'hello', you, leader, peers, state, rev, savedAt, now}, {t:'peers', peers, leader},
+//               {t:'from', cid, d}, {t:'saved', rev, savedAt}, {t:'noroom'}, {t:'full'}, {t:'error', why}
 
 const LEGACY_RE = /^\/room\/([A-Z0-9]{4,8})$/;
 const GAME_RE = /^\/room\/([a-z0-9][a-z0-9-]{0,23})\/([A-Z0-9]{4,12})$/;
@@ -22,6 +26,9 @@ function roomName(pathname) {
 }
 const CID_RE = /^[a-z0-9]{4,24}$/i;
 const MAX_MSG = 256 * 1024;
+const MAX_STATE = 100 * 1024;        // peer 방 저장 상태 최대 크기(JSON 문자열 기준)
+const MAX_PEERS = 16;
+const ROOM_TTL = 30 * 24 * 3600 * 1000; // 아무도 안 들어오면 30일 뒤 저장 상태 삭제
 
 function originAllowed(req, env) {
   const origin = req.headers.get('Origin');
@@ -64,13 +71,88 @@ export class Room {
   send(ws, obj) { try { ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj)); } catch (e) {} }
   shut(ws, code, why) { try { ws.close(code, why); } catch (e) {} }
 
+  // ---------- peer 방 (방장 없음, 서버 저장) ----------
+  peers(except) { return this.ctx.getWebSockets('peer').filter(w => w !== except); }
+  joinedAt(ws) { try { return (ws.deserializeAttachment() || {}).j || 0; } catch (e) { return 0; } }
+  // 리더 = 접속 중인 peer 가운데 가장 먼저 붙은 사람
+  leaderWs(except) {
+    let best = null;
+    for (const w of this.peers(except)) if (!best || this.joinedAt(w) < this.joinedAt(best)) best = w;
+    return best;
+  }
+  peerInfo(except) {
+    const list = this.peers(except).sort((a, b) => this.joinedAt(a) - this.joinedAt(b));
+    const lead = list[0];
+    return { peers: list.map(w => this.cidOf(w)), leader: lead ? this.cidOf(lead) : null };
+  }
+  async touch() { await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL); }
+
+  async acceptPeer(server, cid, create) {
+    const saved = await this.ctx.storage.get('peerState');
+    const others = this.peers().filter(w => this.cidOf(w) !== cid);
+    const reject = (t, code) => {
+      this.ctx.acceptWebSocket(server, ['reject']);
+      this.send(server, { t });
+      this.shut(server, code, t);
+    };
+    if (!saved && !others.length && !create) return reject('noroom', 4004);
+    if (others.length >= MAX_PEERS) return reject('full', 4003);
+    for (const w of this.peers()) if (this.cidOf(w) === cid) this.shut(w, 4000, 'replaced');
+    this.ctx.acceptWebSocket(server, ['peer', 'c:' + cid]);
+    this.seq = Math.max((this.seq || 0) + 1, Date.now() * 1000);
+    server.serializeAttachment({ j: this.seq });
+    const info = this.peerInfo();
+    this.send(server, {
+      t: 'hello', you: cid, leader: info.leader, peers: info.peers,
+      state: saved ? saved.state : null, rev: saved ? saved.rev : 0, savedAt: saved ? saved.savedAt : 0, now: Date.now(),
+    });
+    for (const w of this.peers(server)) this.send(w, { t: 'peers', ...info });
+    await this.touch();
+  }
+
+  async peerMessage(ws, m) {
+    const cid = this.cidOf(ws);
+    if (m && 'save' in m) {
+      if (this.leaderWs() !== ws) return; // 리더가 아니면 무시
+      const json = JSON.stringify(m.save);
+      if (json === undefined || json.length > MAX_STATE) { this.send(ws, { t: 'error', why: 'too_big' }); return; }
+      const prev = await this.ctx.storage.get('peerState');
+      const rec = { state: m.save, rev: (prev ? prev.rev : 0) + 1, savedAt: Date.now() };
+      await this.ctx.storage.put('peerState', rec);
+      await this.touch();
+      this.send(ws, { t: 'saved', rev: rec.rev, savedAt: rec.savedAt });
+      return;
+    }
+    if (!m || m.d === undefined) return;
+    const out = { t: 'from', cid, d: m.d };
+    const targets = m.to === '*' ? this.peers(ws) : this.peers(ws).filter(w => this.cidOf(w) === String(m.to));
+    for (const w of targets) this.send(w, out);
+  }
+
+  peerGone(ws) {
+    if (!this.peers(ws).length) return;
+    const info = this.peerInfo(ws);
+    for (const w of this.peers(ws)) this.send(w, { t: 'peers', ...info });
+  }
+
+  async alarm() {
+    // 마지막 활동 뒤 30일 동안 아무도 없으면 저장 상태를 지운다. 누가 접속해 있으면 미룬다.
+    if (this.peers().length) { await this.touch(); return; }
+    await this.ctx.storage.deleteAll();
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
     const role = url.searchParams.get('role');
     const cid = url.searchParams.get('cid') || '';
-    if (!CID_RE.test(cid) || (role !== 'host' && role !== 'client')) return new Response('bad request', { status: 400 });
+    if (!CID_RE.test(cid) || (role !== 'host' && role !== 'client' && role !== 'peer')) return new Response('bad request', { status: 400 });
 
     const [client, server] = Object.values(new WebSocketPair());
+
+    if (role === 'peer') {
+      await this.acceptPeer(server, cid, url.searchParams.get('create') === '1');
+      return new Response(null, { status: 101, webSocket: client });
+    }
 
     if (role === 'host') {
       const others = this.hosts().filter(w => this.cidOf(w) !== cid);
@@ -99,11 +181,12 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws, msg) {
+  async webSocketMessage(ws, msg) {
     if (typeof msg !== 'string' || msg.length > MAX_MSG) return;
     const tags = this.tags(ws);
     let m;
     try { m = JSON.parse(msg); } catch (e) { return; }
+    if (tags.includes('peer')) return this.peerMessage(ws, m);
     if (tags.includes('host')) {
       if (m && typeof m.kick === 'string') {
         for (const w of this.clientsByCid(m.kick)) this.shut(w, 4002, 'kicked');
@@ -124,6 +207,7 @@ export class Room {
 
   gone(ws) {
     const tags = this.tags(ws);
+    if (tags.includes('peer')) return this.peerGone(ws);
     if (tags.includes('host')) {
       if (!this.hosts(ws).length) for (const w of this.clients()) this.send(w, { t: 'hostgone' });
     } else if (tags.includes('client')) {
