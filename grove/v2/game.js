@@ -110,7 +110,7 @@ function renderTitle() {
 function loadSlot(i) {
   slot = i; const g = readSlot(i), t = now(); S = g ? R.fix(g, t) : R.fresh(t);
   const off = g ? R.offline(S, t) : null; S.saved = t; owners = {}; NET.players = [{ cid: CID, name: myName, last: 0, color: COLORS[0] }]; save();
-  go('base', () => { if (S.room && /^[A-Z0-9]{4}$/.test(S.room)) setTimeout(() => { if (S && NET.mode === 'solo') hostRoom(0, S.room) }, 500); if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400) });
+  go('base', () => { const want = WANT_HOST || S.room; WANT_HOST = ''; if (want && /^[A-Z0-9]{4}$/.test(want)) setTimeout(() => { if (S && NET.mode === 'solo') hostRoom(0, want) }, 500); if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400) });
 }
 
 /* ---------- 농장 ---------- */
@@ -597,4 +597,6 @@ function frame(t) {
   tickTally(); requestAnimationFrame(frame);
 }
 show('title'); requestAnimationFrame(frame);
+// ?host=CODE : 고른 저장을 그 방 코드로 연다 (쓰던 방 코드를 이어 가려는 방장용)
+var WANT_HOST = (new URLSearchParams(location.search).get('host') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (WANT_HOST.length !== 4) WANT_HOST = ''; else { $('#slots').classList.remove('hidden'); setTimeout(() => toast('방 ' + WANT_HOST + '으로 열 농장을 골라 주세요'), 300) }
 { const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (room) { $('#joinBox').classList.remove('hidden'); $('#codeIn').value = room } else { const last = (store.get('gv3_room') || '').replace(/[^A-Z0-9]/g, ''); if (last.length === 4) $('#codeIn').value = last } }
