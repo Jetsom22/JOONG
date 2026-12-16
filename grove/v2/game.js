@@ -69,9 +69,9 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-let RS = null;                                 // 손님일 때 방장이 보내 준 상태
+let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
-const NET = { mode: 'solo', link: null, code: null, lost: false, players: [] };
+const NET = { mode: 'solo', link: null, raw: null, code: null, lost: false, players: [], leader: null, peers: [] };
 const ui = { tab: 'gens', qty: '1', pick: -1, kind: 'stage', sel: null, arm: null, evq: [], pend: { n: 0, c: 0 }, tally: null };
 const isClient = () => NET.mode === 'client';
 const cur = () => isClient() ? (RS && RS.S) : S;
@@ -101,17 +101,20 @@ function show(name) {
 function go(name, cb) { const f = $('#fade'); f.classList.add('on'); setTimeout(() => { if (cb) cb(); show(name); if (NET.mode === 'host') sendState(); requestAnimationFrame(() => f.classList.remove('on')) }, 230) }
 
 /* ---------- 타이틀 ---------- */
-function slotSummary(g) { if (!g) return '<h3>빈 자리</h3><p>새 농장을 엽니다</p>'; const lv = Object.values(g.heroes || {}).reduce((m, h) => Math.max(m, h.lv), 1); return `<h3>버섯 농장</h3><p>버섯 ${fmt(g.mush || 0)}</p><p>스테이지 ${g.stage || 0} 돌파</p><p>레이드 Lv ${(g.raid && g.raid.lv) || 0}</p><p>영웅 최고 Lv ${lv}</p>` }
+function slotSummary(g) { if (!g) return '<h3>빈 자리</h3><p>새 농장을 엽니다</p>'; const lv = Object.values(g.heroes || {}).reduce((m, h) => Math.max(m, h.lv), 1); return `<h3>버섯 농장</h3>${g.room ? `<p style="color:var(--accent);font-weight:700">서버 농장 · ${esc(g.room)}</p>` : ''}<p>버섯 ${fmt(g.mush || 0)}</p><p>스테이지 ${g.stage || 0} 돌파</p><p>레이드 Lv ${(g.raid && g.raid.lv) || 0}</p><p>영웅 최고 Lv ${lv}</p>` }
 function renderTitle() {
   const last = store.get('gv3_last'); $('#tContinue').disabled = !(last !== null && readSlot(+last));
   $('#slots').innerHTML = [0, 1, 2].map(i => { const g = readSlot(i); return `<button class="slot paper btn" style="display:block" data-act="slot" data-i="${i}"><div style="font:700 18px var(--label);color:var(--muted)">저장 ${i + 1}</div>${slotSummary(g)}${g ? `<span class="del" data-act="delSlot" data-i="${i}">지우기</span>` : ''}</button>` }).join('');
   $('#nameIn').value = myName;
 }
 function loadSlot(i) {
-  slot = i; const g = readSlot(i), t = now(); S = g ? R.fix(g, t) : R.fresh(t);
+  const g = readSlot(i), want = WANT_HOST || (g && g.room); WANT_HOST = '';
+  if (g && want && /^[A-Z0-9]{4}$/.test(want)) { toast('서버 농장 ' + want + '에 연결하는 중…'); enterRoom(want, { create: true, local: g, slot: i }); return }
+  slot = i; const t = now(); S = g ? R.fix(g, t) : R.fresh(t);
   const off = g ? R.offline(S, t) : null; S.saved = t; owners = {}; NET.players = [{ cid: CID, name: myName, last: 0, color: COLORS[0] }]; save();
-  go('base', () => { const want = WANT_HOST || S.room; WANT_HOST = ''; if (want && /^[A-Z0-9]{4}$/.test(want)) setTimeout(() => { if (S && NET.mode === 'solo') hostRoom(0, want) }, 500); if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400) });
+  go('base', () => { if (off) setTimeout(() => offMsg(off), 400) });
 }
+function offMsg(off) { msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`) }
 
 /* ---------- 농장 ---------- */
 const GEN_COL = { pot: '#c8432a', log: '#c9a06a', shelf: '#8a5c3a', house: '#6b4fa0', squirrel: '#c9783a', hedgehog: '#8a6a4a', mole: '#5a5560', raccoon: '#8a8f98' };
@@ -132,7 +135,7 @@ function renderFarm() {
   $('#farmHint').classList.toggle('hidden', g.stats.clicks >= 5);
   $('#roomTag').classList.toggle('hidden', NET.mode === 'solo');
   if (NET.mode !== 'solo') { const h = `<span>방 코드</span><span class="code">${esc(NET.code || '')}</span>${NET.lost ? '<span style="color:var(--accent)">다시 연결하는 중…</span>' : ''}`; if ($('#roomTag').innerHTML !== h) $('#roomTag').innerHTML = h }
-  const ro = isClient(); $('#farmRo').classList.toggle('hidden', !ro); $('#coopBtn').classList.toggle('hidden', NET.mode !== 'solo');
+  const ro = false; $('#farmRo').classList.toggle('hidden', NET.mode === 'solo'); $('#coopBtn').classList.toggle('hidden', NET.mode !== 'solo');
   const sb = `스테이지 ${g.stage + 1} 도전<small>${R.regionOf(g.stage + 1)}${(g.stage + 1) % 5 === 0 ? ' · 보스' : ''}</small>`; if ($('#stageBtn').innerHTML !== sb) $('#stageBtn').innerHTML = sb;
   $('#stageBtn').disabled = ro; $('#raidBtn').disabled = ro || !R.raidOpen(g);
   $('#raidBtn').textContent = R.raidOpen(g) ? `레이드 Lv ${g.raid.lv + 1} (${Math.ceil(g.raid.hp / R.raidHp(g.raid.lv) * 100)}%)` : '레이드 (스테이지 5 뒤)';
@@ -158,8 +161,8 @@ function renderFarm() {
   $('#heroDot').classList.toggle('hidden', ui.tab === 'heroes' || !g.party.some(h => g.mush >= R.lvCost(g.heroes[h].lv) * 3));
 }
 function flashRow(sel) { const r = document.querySelector(sel); if (!r) return; r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash') }
-// 농장 행동 (사기·쓰다듬기·황금 송로). 방장이 처리한다
-function farmAct(a) { if (isClient()) { if (!NET.link || !NET.link.send(a)) toast('방장과 연결되지 않았어요'); return } const r = doFarm(a, CID); if (typeof r === 'string') { toast(r); SND.play('no') } }
+// 농장 행동 (사기·쓰다듬기·황금 송로). 리더 브라우저가 처리한다
+function farmAct(a) { if (isClient()) { if (!NET.link || !NET.link.send(a)) toast('서버와 연결되지 않았어요'); return } const r = doFarm(a, CID); if (typeof r === 'string') { toast(r); SND.play('no') } }
 function doFarm(a, cid) {
   const t = now(); let r = null;
   if (a.t === 'buy') { r = R.buyGen(S, a.i | 0, a.q === 'max' ? 'max' : (a.q | 0) || 1); if (typeof r !== 'string') { SND.play('buy'); flashRow(`.row[data-i="${a.i | 0}"]`); spritesKey = '' } }
@@ -178,17 +181,17 @@ function petFx(i, got) { const sp = sprites.find(s => s.i === i); const x = sp ?
 const SLOT_POS = [[60, 40], [60, 340], [440, 40], [440, 340]];
 function ownerName(h) { const c = owners[h]; if (!c) return null; const p = players().find(p => p.cid === c); return c === CID ? '나' : p ? p.name : '친구' }
 function renderPrep() {
-  const g = cur(); if (!g) return; const ro = isClient(), multi = NET.mode !== 'solo', kind = isClient() ? RS.kind : ui.kind;
+  const g = cur(); if (!g) return; const ro = false, multi = NET.mode !== 'solo', kind = isClient() ? RS.kind : ui.kind;
   const n = kind === 'raid' ? null : g.stage + 1, foes = kind === 'raid' ? ['ivy'] : R.stageFoes(n);
   $('#prepTitle').textContent = kind === 'raid' ? `레이드 · 아이비른 Lv ${g.raid.lv + 1}` : `스테이지 ${n} · ${R.regionOf(n)}`;
   const cnt = {}; foes.forEach(f => cnt[f] = (cnt[f] || 0) + 1);
   $('#prepSub').textContent = `상대: ${Object.keys(cnt).map(f => R.FOES[f].name + (cnt[f] > 1 ? ' ' + cnt[f] : '')).join(', ')} · 랜턴 ${R.lanternMax(g, kind)}턴 안에 ${kind === 'raid' ? `최대한 깎기 (남은 체력 ${Math.ceil(g.raid.hp / R.raidHp(g.raid.lv) * 100)}%)` : '모두 물리치기'}`;
   $('#form').innerHTML = `<div class="rowLab" style="position:absolute;left:60px;top:0">뒷줄 (안전)</div><div class="rowLab" style="position:absolute;left:440px;top:0">앞줄 (적과 맞붙음)</div><div class="disp" style="position:absolute;left:720px;top:290px;font-size:34px;color:var(--accent)">적 ▶</div>`
-    + g.party.map((h, i) => { const H = R.HEROES[h], on = ownerName(h); return `<button class="fslot paper btn ${ui.pick === i ? 'pick' : ''}" data-act="pickSlot" data-i="${i}" style="position:absolute;left:${SLOT_POS[i][0]}px;top:${SLOT_POS[i][1] + 34}px;display:block"><img src="${FACE(h)}" alt=""><b>${H.name}</b><span>${H.cls} · Lv ${g.heroes[h].lv}</span>${multi ? `<span class="own ${on ? '' : 'ai'}">${on ? esc(on) : '방장'}</span>` : ''}</button>` }).join('');
+    + g.party.map((h, i) => { const H = R.HEROES[h], on = ownerName(h); return `<button class="fslot paper btn ${ui.pick === i ? 'pick' : ''}" data-act="pickSlot" data-i="${i}" style="position:absolute;left:${SLOT_POS[i][0]}px;top:${SLOT_POS[i][1] + 34}px;display:block"><img src="${FACE(h)}" alt=""><b>${H.name}</b><span>${H.cls} · Lv ${g.heroes[h].lv}</span>${multi ? `<span class="own ${on ? '' : 'ai'}">${on ? esc(on) : '자동'}</span>` : ''}</button>` }).join('');
   $('#roster').innerHTML = R.HERO_IDS.map(h => { const H = R.HEROES[h], inP = g.party.includes(h), mine = owners[h] === CID, taken = owners[h] && !mine;
     return `<div class="hcard paper thin ${inP ? 'inParty' : ''}" data-act="pickHero" data-id="${h}" data-tip="${esc(`<b>${H.name} · ${H.cls}</b>${H.skills.map(s => `<em>${s.name} (행동력 ${s.ap})</em> ${s.desc}`).join('<br>')}`)}"><img src="${FACE(h)}" alt=""><div><b>${H.name}</b><span class="cls">${H.cls} · ${H.role} · ${H.row === 'front' ? '앞줄' : '뒷줄'} 추천</span><p>Lv ${g.heroes[h].lv} · ${H.skills.map(s => s.name).join(' · ')}</p></div>${!inP ? '<span style="font-size:17px;color:var(--muted);text-align:center">대기 중</span>' : multi ? `<button class="btn ${mine ? 'hot' : 'ink'} disp mine" data-act="claim" data-id="${h}" ${taken ? 'disabled' : ''}>${mine ? '내가 지휘' : taken ? esc(ownerName(h)) : '내가 맡기'}</button>` : '<span style="font-size:17px;color:var(--accent);text-align:center;font-weight:700">편성 중</span>'}</div>` }).join('');
   $('#startBtn').classList.toggle('hidden', ro); $('#backBtn').classList.toggle('hidden', ro);
-  $('#prepNote').innerHTML = ro ? '맡고 싶은 영웅의 <b>내가 맡기</b>를 누르세요. 여러 명을 맡아도 돼요. 아무도 맡지 않은 영웅은 방장이 지휘해요.' : (multi ? '친구가 맡지 않은 영웅은 내가 지휘해요. ' : '') + '자리를 누른 다음 오른쪽에서 영웅을 고르면 편성이 바뀌어요. 턴마다 영웅 하나에 행동력 3점이 주어져요.';
+  $('#prepNote').innerHTML = ro ? '' : (multi ? '맡고 싶은 영웅의 <b>내가 맡기</b>를 누르세요. 아무도 맡지 않은 영웅은 자동으로 싸워요. ' : '') + '자리를 누른 다음 오른쪽에서 영웅을 고르면 편성이 바뀌어요. 턴마다 영웅 하나에 행동력 3점이 주어져요.';
 }
 
 /* ---------- 전투 HUD ---------- */
@@ -206,7 +209,7 @@ function updateHud() {
   const multi = NET.mode !== 'solo';
   $('#party').innerHTML = B.heroes.map(h => { const H = R.HEROES[h.id]; let aps = ''; const mx = Math.max(R.AP, h.ap); for (let i = 0; i < mx; i++) aps += `<i class="${i < h.ap ? '' : 'off'}"></i>`;
     const st = h.down ? `쓰러짐 ${h.down}턴` : h.bind ? '묶임' : h.slow ? '둔화' : h.buf.taunt ? '도발' : h.buf.endure ? '버티기' : h.buf.dodge ? '회피' : h.buf.moon ? '보름달' : '';
-    return `<button class="pc paper thin ${ui.sel === h.id ? 'sel' : ''} ${h.down ? 'down' : ''} ${h.done || !h.ap ? 'done' : ''}" data-act="selHero" data-id="${h.id}"><img src="${FACE(h.id)}" alt=""><b>${H.name}</b><span class="cls">${H.cls} · Lv ${h.lv}</span><span class="aps">${aps}</span><span class="bar"><i style="width:${h.hp / h.mhp * 100}%"></i></span><span class="hpn">${fmt(h.hp)} / ${fmt(h.mhp)}</span><span class="st">${st}</span>${multi ? `<span class="own ${mine(h) ? 'me' : ''}">${mine(h) ? '나' : esc((players().find(p => p.cid === h.owner) || {}).name || '방장')}</span>` : ''}</button>` }).join('');
+    return `<button class="pc paper thin ${ui.sel === h.id ? 'sel' : ''} ${h.down ? 'down' : ''} ${h.done || !h.ap ? 'done' : ''}" data-act="selHero" data-id="${h.id}"><img src="${FACE(h.id)}" alt=""><b>${H.name}</b><span class="cls">${H.cls} · Lv ${h.lv}</span><span class="aps">${aps}</span><span class="bar"><i style="width:${h.hp / h.mhp * 100}%"></i></span><span class="hpn">${fmt(h.hp)} / ${fmt(h.mhp)}</span><span class="st">${st}</span>${multi ? `<span class="own ${mine(h) ? 'me' : ''}">${mine(h) ? '나' : esc((players().find(p => p.cid === h.owner) || {}).name || '자동')}</span>` : ''}</button>` }).join('');
   const h = B.heroes.find(x => x.id === ui.sel), H = h && R.HEROES[h.id], ok = mine(h) && canAct(h);
   const A = h ? [{ id: 'atk', name: '기본 공격', ap: 1, desc: '공격력만큼 피해를 준다', a: 'atk' }].concat(H.skills.map((s, k) => Object.assign({ a: k }, s))) : [];
   $('#acts').innerHTML = A.map((s, k) => { const cd = s.a === 'atk' ? 0 : h.cd[s.a], no = !ok || cd > 0 || h.ap < s.ap; let c = ''; for (let i = 0; i < s.ap; i++) c += '<i></i>';
@@ -244,14 +247,14 @@ function renderResult() {
     <div class="tally"><span>준 피해</span><b data-v="${o.dealt}">0</b></div>
     ${o.kind === 'raid' && !o.win ? `<div class="tally"><span>아이비른의 남은 체력</span><b data-v="${o.left}">0</b></div>` : ''}
     <div id="resUps"><span style="font-size:21px;color:var(--muted);line-height:1.5">${o.win ? (o.kind === 'stage' ? `지금 버섯 수확 배율 ×${(R.stageMult(g) * R.raidMult(g)).toFixed(2)}` : '레이드를 깰 때마다 농장 전체가 크게 자라요') : '막혔다면 농장에서 버섯밭과 소동물을 늘리고, 영웅에게 버섯을 먹여 레벨을 올려 보세요.'}</span></div>
-    ${isClient() ? '<div style="position:absolute;left:0;right:0;bottom:70px;text-align:center;font:700 24px var(--label);color:var(--muted)">방장이 농장으로 돌아가기를 기다리는 중…</div>' : `<button class="btn hot disp" id="resBtn" data-act="base">농장으로</button>`}`;
+    <button class="btn hot disp" id="resBtn" data-act="base">농장으로</button>`;
   ui.tally = { t0: performance.now() }; SND.play(o.win ? 'win' : 'down');
 }
 function tickTally() { if (!ui.tally || scr !== 'result') return; const p = Math.min(1, (performance.now() - ui.tally.t0) / 1100); document.querySelectorAll('.tally b').forEach(b => { b.textContent = fmt(Math.round(+b.dataset.v * (1 - (1 - p) ** 3))) }); if (p < 1) SND.play('tally', 60); else ui.tally = null }
 
 /* ---------- 계획판 ---------- */
 function renderBoard() {
-  const g = cur(); if (!g) return; const ro = isClient();
+  const g = cur(); if (!g) return; const ro = false;
   let h = R.NODE_COLS.map((c, i) => `<div class="colLab disp" style="position:absolute;left:${140 + i * 300}px">${c}</div>`).join('');
   h += R.NODES.map(n => { const done = R.has(g, n.id), open = R.nodeOpen(g, n.id), x = 150 + n.col * 300, y = 760 - n.row * 220;
     return (n.row ? `<div style="position:absolute;left:${x + 118}px;top:${y + 150}px;width:4px;height:70px;background:${done ? 'var(--accent)' : 'var(--muted)'}"></div>` : '') + `<button class="note ${done ? 'done' : open ? 'open' : 'lockd'}" style="position:absolute;left:${x}px;top:${y}px" data-act="node" data-id="${n.id}" ${!open || ro ? 'disabled' : ''}><b>${n.name}</b><span>${done ? '열었어요' : `${ICON.medal}${n.cost}`}</span></button>` }).join('');
@@ -453,21 +456,21 @@ function click(a, el) {
     case 'toTitle': openOv(''); leaveAll(); break;
     case 'shake': SET.shake = !SET.shake; saveSet(); renderSet(); break;
     case 'fs': toggleFs(); break;
-    case 'join': readName(); joinRoom($('#codeIn').value); break;
-    case 'host': hostRoom(); break;
+    case 'join': readName(); { const c = String($('#codeIn').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 4) toast('방 코드는 4글자예요'); else enterRoom(c, {}) } break;
+    case 'host': if (S && NET.mode === 'solo') { toast('서버에 농장을 올리는 중…'); enterRoom(genCode(), { create: true, fresh: true, local: S }) } break;
     case 'tab': ui.tab = d.t; document.querySelectorAll('#shopTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === d.t)); shopKey = ''; renderFarm(); break;
     case 'qty': ui.qty = d.q; document.querySelectorAll('#qty button').forEach(b => b.classList.toggle('on', b.dataset.q === d.q)); shopKey = ''; renderFarm(); break;
     case 'buy': farmAct({ t: 'buy', i: +d.i, q: ui.qty === 'max' ? 'max' : +ui.qty }); break;
     case 'upg': farmAct({ t: 'upg', id: d.id }); break;
     case 'lv': farmAct({ t: 'lv', id: d.id }); break;
     case 'board': go('board'); break;
-    case 'base': if (!isClient()) go('base', () => { B = null; out = null }); break;
-    case 'prep': if (isClient()) break; ui.kind = d.kind || 'stage'; ui.pick = -1; go('prep'); break;
-    case 'pickSlot': if (isClient()) break; ui.pick = ui.pick === +d.i ? -1 : +d.i; renderPrep(); break;
-    case 'pickHero': if (isClient() || ui.pick < 0) break; R.setParty(S, ui.pick, d.id); for (const h in owners) if (!S.party.includes(h)) delete owners[h]; ui.pick = -1; save(); renderPrep(); sendState(); break;
+    case 'base': if (isClient()) { if (scr === 'board') go(RS.scr === 'board' ? 'base' : RS.scr); else remote('base') } else go('base', () => { B = null; out = null }); break;
+    case 'prep': if (isClient()) { remote('prep', { kind: d.kind || 'stage' }); break } ui.kind = d.kind || 'stage'; ui.pick = -1; go('prep'); break;
+    case 'pickSlot': ui.pick = ui.pick === +d.i ? -1 : +d.i; renderPrep(); break;
+    case 'pickHero': if (ui.pick < 0) break; if (isClient()) { remote('pickHero', { id: d.id, slot: ui.pick }); ui.pick = -1; break } if (d.slot !== undefined) ui.pick = +d.slot; R.setParty(S, ui.pick, d.id); for (const h in owners) if (!S.party.includes(h)) delete owners[h]; ui.pick = -1; save(); renderPrep(); sendState(); break;
     case 'claim': if (isClient()) NET.link && NET.link.send({ t: 'claim', hero: d.id }); else { claim(CID, d.id); renderPrep(); sendState() } break;
-    case 'start': startBattle(); break;
-    case 'node': { const r = R.openNode(S, d.id); if (typeof r === 'string') { toast(r); SND.play('no') } else { SND.play('lv'); save(); renderBoard(); sendState() } break }
+    case 'start': if (isClient()) remote('start'); else if (scr === 'prep') startBattle(); break;
+    case 'node': { if (isClient()) { remote('node', { id: d.id }); break } const r = R.openNode(S, d.id); if (typeof r === 'string') { toast(r); SND.play('no') } else { SND.play('lv'); save(); renderBoard(); sendState() } break }
     case 'selHero': if (B) { const h = B.heroes.find(x => x.id === d.id), s = ui.arm == null ? null : ui.arm === 'atk' ? null : R.HEROES[ui.sel] && R.HEROES[ui.sel].skills[ui.arm]; if (s && (s.tg === 'ally' && !h.down || s.tg === 'down' && h.down)) sendAct(ui.sel, ui.arm, h.id); else if (mine(h)) { ui.sel = h.id; ui.arm = null; updateHud() } } break;
     case 'doAct': tryAct(d.a === 'atk' ? 'atk' : +d.a); break;
     case 'endTurn': if (B && B.phase === 'party') { ui.arm = null; if (isClient()) NET.link && NET.link.send({ t: 'end' }); else hostBattle({ t: 'end' }, CID) } break;
@@ -485,15 +488,15 @@ document.addEventListener('pointermove', e => { const el = e.target.closest && e
 
 
 
-/* ---------- 진행 (방장·혼자) ---------- */
+/* ---------- 진행 (혼자이거나 리더일 때) ---------- */
 function startBattle() {
   for (const h in owners) if (!S.party.includes(h) || !NET.players.some(p => p.cid === owners[h])) delete owners[h];
-  B = R.startBattle(S, ui.kind, owners, CID); out = null; ui.evq = []; ui.sel = null; ui.arm = null; for (const k in disp) delete disp[k]; stepT = 0; turnT = 0;
+  B = R.startBattle(S, ui.kind, owners, NET.players.length > 1 ? null : CID); out = null; ui.evq = []; ui.sel = null; ui.arm = null; for (const k in disp) delete disp[k]; stepT = 0; turnT = 0;
   go('battle', () => { drain(); flush() });
 }
 let saveAcc = 0, stAcc = 0, stepT = 0, turnT = 0, bAcc = 0;
 function hostTick(dt) {
-  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save() } }
+  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); srvSave() } }
   if (scr === 'battle' && B && !paused) {
     if (B.end) { if (!B.applied) { B.applied = true; out = R.applyBattle(S, B); save(); banner(out.win ? '승리!' : '물러난다…', '', 1300); setTimeout(() => go('result'), 1400) } }
     else {
@@ -511,8 +514,10 @@ function hostTick(dt) {
 }
 function flush() { const ev = ui.evq; ui.evq = []; fx(ev); updateHud(); if (NET.mode === 'host' && B) hostSend({ to: '*', d: { t: 'b', B, ev } }) }
 
-/* ---------- 네트워크 ---------- */
-const RELAY = 'wss://augyut-relay.jetsomk22.workers.dev', GAME = 'grove2';
+/* ---------- 네트워크: 방장 없는 서버 방 ----------
+   농장은 서버에 저장된다. 접속한 사람 가운데 서버가 정한 리더의 브라우저가 계산하고 5초마다 저장한다.
+   리더가 나가면 다음 사람이 이어받는다. 누구든 코드만 알면 언제든 들어와 이어 키운다. */
+const RELAY = 'wss://augyut-relay.jetsomk22.workers.dev', GAME = 'grove2s';
 function genCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)]; return c }
 function openLink(url, h) {
   const L = { ws: null, closed: false, tries: 0, send(o) { if (L.ws && L.ws.readyState === 1) { L.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); return true } return false }, close() { L.closed = true; clearInterval(L.ka); try { L.ws && L.ws.close() } catch (e) { } } };
@@ -523,58 +528,82 @@ function openLink(url, h) {
 }
 
 function hostSend(o) { return NET.link ? NET.link.send(o) : false }
-function sendState(to) { if (NET.mode !== 'host') return; hostSend({ to: to || '*', d: { t: 'st', scr, S, owners, players: NET.players, out, kind: ui.kind, code: NET.code, now: now() } }) }
-function hostRoom(tries, fixed) {
-  tries = tries || 0; if (tries > 5) { toast('방을 만들지 못했어요. 잠시 뒤 다시 해 주세요'); return }
-  const code = fixed || genCode(); if (!tries && !fixed) toast('방을 여는 중…'); let ready = false;
-  const link = openLink(`${RELAY}/room/${GAME}/${code}?role=host&cid=${CID}`, {
+function sendState(to) { if (NET.mode !== 'host') return; hostSend({ to: to || '*', d: { t: 'st', scr: scr === 'board' ? 'base' : scr, S, owners, players: NET.players, out, kind: ui.kind, code: NET.code, now: now() } }) }
+function srvSave() { if (NET.mode === 'host' && S && NET.raw && !dormant) NET.raw.send({ save: S }) }
+function remote(a, d) { if (!NET.link || !NET.link.send({ t: 'do', a, d: d || {} })) toast('서버와 연결되지 않았어요') }
+// 리더는 {to,d} 그대로, 나머지는 리더에게 보내는 것으로 감싼다
+function wrapLink(raw) { return { send(o) { if (o && o.kick) return true; return NET.mode === 'host' ? raw.send(o) : raw.send({ to: NET.leader, d: o }) }, close() { raw.close() } } }
+function enterRoom(code, o) {
+  o = o || {}; let first = true, joined = false, dead = false;
+  const raw = openLink(`${RELAY}/room/${GAME}/${code}?role=peer&cid=${CID}${o.create ? '&create=1' : ''}`, {
     onmsg(m) {
-      if (m.t === 'taken') { link.close(); if (fixed) { if (S) { S.room = null; save() } toast('쓰던 방 코드를 다른 사람이 쓰고 있어요. 친구 부르기로 새 방을 열어 주세요'); return } hostRoom(tries + 1); return }
-      if (m.t === 'welcome') { const here = new Set(m.clients || []); if (!ready) { ready = true; NET.mode = 'host'; NET.code = code; NET.link = link; NET.lost = false; if (S) { S.room = code; save() } toast(fixed ? `방 ${code}을 다시 열었어요. 친구들은 같은 코드로 들어와요` : '방이 열렸어요. 이 코드는 농장에 저장되어 다음에도 같은 코드로 열려요') } else { NET.lost = false; NET.players = NET.players.filter(p => p.cid === CID || here.has(p.cid)) } sendState(); return }
-      if (m.t === 'from' && typeof m.cid === 'string') { onHostData(m.cid, m.d); return }
-      if (m.t === 'left') dropPlayer(m.cid);
+      if (dead) return;
+      if (m.t === 'noroom') { toast('그 코드의 농장을 찾을 수 없어요'); return }
+      if (m.t === 'full') { toast('농장이 가득 찼어요 (최대 16명)'); return }
+      if (m.t === 'error') { toast('서버에 저장하지 못했어요'); return }
+      if (m.t === 'hello') {
+        const srv = m.state && typeof m.state === 'object' && m.state.v === 3 ? m.state : null;
+        if (first) {
+          // 새 방을 만들려는데 이미 누가 쓰는 코드이거나, 아직 서버에 올린 적 없는 저장의 코드를 남이 쓰고 있으면 다른 코드로
+          if ((o.fresh && (srv || m.peers.length > 1)) || (o.local && !o.fresh && !o.local.srv && srv)) { dead = true; raw.close(); if (!o.fresh) toast('쓰던 방 코드를 다른 농장이 쓰고 있어 새 코드로 올려요'); enterRoom(genCode(), Object.assign({}, o, { fresh: true })); return }
+          first = false; joined = true; NET.raw = raw; NET.link = wrapLink(raw); NET.code = code; store.set('gv3_room', code); if (o.slot !== undefined) slot = o.slot;
+        }
+        NET.lost = false; NET.peers = m.peers; NET.leader = m.leader;
+        if (m.leader === CID) { if (NET.mode === 'host' && S) { sendState(); return } lead(srv || (o.local && !o.used ? o.local : null), srv ? Math.max(0, m.now - m.savedAt) : -1, m.peers.length === 1); o.used = true }
+        else { if (NET.mode === 'host') S = null; NET.mode = 'client'; NET.link.send({ t: 'hello', name: myName }) }
+        return;
+      }
+      if (!joined) return;
+      if (m.t === 'peers') { const was = NET.leader; NET.peers = m.peers; NET.leader = m.leader;
+        if (NET.mode === 'host') { NET.players.filter(p => !m.peers.includes(p.cid)).forEach(p => dropPlayer(p.cid)) }
+        else if (m.leader === CID) lead(null, -1, false);
+        else if (m.leader !== was) NET.link.send({ t: 'hello', name: myName });
+        return }
+      if (m.t === 'from') { if (NET.mode === 'host') onHostData(m.cid, m.d); else if (m.cid === NET.leader) onLeaderMsg(m.d) }
     },
-    onclose(e) { if (e.code === 4001) return false; if (!ready && fixed && e.code !== 4000) { toast('방을 다시 열지 못했어요. 친구 부르기를 눌러 주세요'); return false } if (e.code === 4000) { msg('<h2>연결을 넘겼어요</h2><p>다른 곳에서 이 방을 열었어요. 이 화면은 혼자 하기로 돌아갑니다.</p><button class="btn hot disp" data-act="closeOv">알겠어요</button>'); soloAgain(); return false } if (!ready) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
+    onclose(e) {
+      if (dead) return false;
+      if ([4000, 4001, 4002, 4003, 4004].includes(e.code)) { if (joined) { const why = e.code === 4000 ? '다른 곳에서 같은 자리로 접속했어요. 농장은 서버에 그대로 있어요.' : '농장에서 나오게 됐어요.'; msg(`<h2>연결이 끝났어요</h2><p>${why}</p><button class="btn hot disp" data-act="closeOv">타이틀로</button>`); backToTitle() } return false }
+      if (!joined) { toast('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요'); return false } NET.lost = true; return true }
   });
 }
-function soloAgain() { NET.mode = 'solo'; NET.link = null; NET.code = null; NET.players = NET.players.filter(p => p.cid === CID); owners = {}; if (B) B.heroes.forEach(h => h.owner = CID) }
-function dropPlayer(cid) { const i = NET.players.findIndex(p => p.cid === cid); if (i < 1) return; toast(`${NET.players[i].name}님이 나갔어요`); NET.players.splice(i, 1); for (const h in owners) if (owners[h] === cid) delete owners[h]; if (B) B.heroes.forEach(h => { if (h.owner === cid) h.owner = CID }); if (scr === 'prep') renderPrep(); sendState() }
+// 내가 리더가 됐다: 서버 상태(또는 처음 올리는 내 저장, 또는 직전 리더가 보내 주던 상태)를 이어받아 계산한다
+function lead(state, elapsed, alone) {
+  const t = now(), src = state || (RS && RS.S) || S, wasClient = NET.mode === 'client';
+  S = src ? R.fix(JSON.parse(JSON.stringify(src)), t) : R.fresh(t); S.room = NET.code; S.srv = true;
+  let off = null; if (alone && elapsed > 60000) { S.saved = t - elapsed; off = R.offline(S, t) } S.saved = t;
+  const old = (RS && RS.players) || NET.players || []; NET.players = old.filter(p => p.cid !== CID && NET.peers.includes(p.cid)); const used = new Set(NET.players.map(p => p.color));
+  NET.players.unshift({ cid: CID, name: myName, last: 0, color: (old.find(p => p.cid === CID) || {}).color || COLORS.find(c => !used.has(c)) || COLORS[0] });
+  if (wasClient && RS) { out = RS.out || null; ui.kind = RS.kind || 'stage'; if (scr !== 'battle') B = null } else if (!wasClient) { owners = {}; B = null; out = null }
+  for (const h in owners) if (!NET.peers.includes(owners[h])) delete owners[h]; if (B) B.heroes.forEach(h => { if (h.owner && !NET.peers.includes(h.owner)) h.owner = NET.peers.length > 1 ? null : CID });
+  NET.mode = 'host'; RS = null; stepT = 0; turnT = 0; save(); srvSave();
+  if (scr === 'title') go('base', () => { if (off) setTimeout(() => offMsg(off), 400) }); else { if (wasClient) toast('이제 내 브라우저가 농장을 돌려요'); show(scr === 'result' && !out ? 'base' : scr); sendState() }
+}
+function dropPlayer(cid) { const i = NET.players.findIndex(p => p.cid === cid); if (i < 0 || cid === CID) return; toast(`${NET.players[i].name}님이 나갔어요`); NET.players.splice(i, 1); for (const h in owners) if (owners[h] === cid) delete owners[h]; if (B) B.heroes.forEach(h => { if (h.owner === cid) h.owner = null }); if (scr === 'prep') renderPrep(); sendState() }
 const bucket = {};
 function onHostData(cid, d) {
   if (!d || typeof d !== 'object') return; let p = NET.players.find(x => x.cid === cid);
   if (d.t === 'hello') { const name = String(d.name || '친구').slice(0, 10) || '친구';
-    if (!p) { if (NET.players.length >= 4) { hostSend({ to: cid, d: { t: 'reject', reason: '방이 가득 찼어요 (최대 4명)' } }); setTimeout(() => hostSend({ kick: cid }), 1200); return } const used = new Set(NET.players.map(x => x.color)); NET.players.push({ cid, name, last: 0, color: COLORS.find(c => !used.has(c)) || COLORS[1] }); toast(`${name}님이 들어왔어요`); SND.play('wave') } else p.name = name;
+    if (!p) { const used = new Set(NET.players.map(x => x.color)); NET.players.push({ cid, name, last: 0, color: COLORS.find(c => !used.has(c)) || COLORS[NET.players.length % COLORS.length] }); toast(`${name}님이 들어왔어요`); SND.play('wave') } else p.name = name;
     bucket[cid] = { tok: 30, at: now() }; sendState(cid); if (B && scr === 'battle') hostSend({ to: cid, d: { t: 'b', B, ev: [] } }); if (scr === 'prep') renderPrep(); return }
   if (!p) return;
   if (d.t === 'click') { const b = bucket[cid] || (bucket[cid] = { tok: 30, at: now() }), t = now(); b.tok = Math.min(40, b.tok + (t - b.at) / 1000 * 22); b.at = t; const n = Math.max(0, Math.min(b.tok | 0, d.n | 0)); if (!n) return; b.tok -= n; const c = Math.max(0, Math.min(n, d.c | 0, Math.ceil(n * .25) + 1)); p.last = t; const got = R.clicks(S, t, n, c, chorusN()); if (scr === 'base') { for (let i = 0; i < Math.min(4, n); i++) num('+' + fmt(got / n), STUMP[0] + (Math.random() - .5) * 260, STUMP[1] - 60 + (Math.random() - .5) * 80, 30, p.color); squash = 1; SND.play('hit', 80) } }
   else if (['buy', 'upg', 'lv', 'pet', 'gold'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
   else if (d.t === 'claim') { claim(cid, String(d.hero)); if (scr === 'prep') renderPrep(); sendState() }
   else if (d.t === 'act' || d.t === 'end' || d.t === 'auto') hostBattle(d, cid);
-  else if (d.t === 'leave') { dropPlayer(cid); hostSend({ kick: cid }) }
+  else if (d.t === 'do' && ['prep', 'pickHero', 'start', 'base', 'node'].includes(d.a)) { const dd = d.d && typeof d.d === 'object' ? d.d : {}; if (d.a === 'pickHero') ui.pick = dd.slot | 0; click(d.a, { dataset: dd }) }
 }
-function joinRoom(code) {
-  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 4) { toast('방 코드는 4글자예요'); return }
-  toast('방에 들어가는 중…'); let joined = false, rejected = false;
-  const link = openLink(`${RELAY}/room/${GAME}/${code}?role=client&cid=${CID}`, {
-    onmsg(m) {
-      if (m.t === 'nohost') { if (!joined) toast('그 코드의 방을 찾을 수 없어요'); return }
-      if (m.t === 'joined') { if (!joined) { joined = true; NET.mode = 'client'; NET.code = code; NET.link = link; store.set('gv3_room', code) } NET.lost = false; link.send({ t: 'hello', name: myName }); return }
-      if (m.t === 'hostgone') { NET.lost = true; toast('방장의 연결이 끊겼어요. 돌아오기를 기다리는 중…'); return }
-      if (m.t === 'hostback') { NET.lost = false; link.send({ t: 'hello', name: myName }); return }
-      if (m.t === 'st') { const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; owners = m.owners || {}; if (m.scr !== 'battle') B = null; if (first || m.scr !== scr) go(m.scr); else if (scr === 'prep') renderPrep(); else if (scr === 'board') renderBoard() }
-      else if (m.t === 'b') { B = m.B; if (scr !== 'battle' && RS) { RS.scr = 'battle'; show('battle') } fx(m.ev || []); updateHud() }
-      else if (m.t === 'goldfx') goldFx(m.r); else if (m.t === 'petfx') petFx(m.i, m.got);
-      else if (m.t === 'err') { toast(m.msg); SND.play('no') }
-      else if (m.t === 'reject') { rejected = true; link.close(); toast(m.reason); backToTitle() }
-    },
-    onclose(e) {
-      if (rejected) return false;
-      if (e.code === 4000 || e.code === 4002 || e.code === 4004 || e.code === 4001) { if (joined) { const why = e.code === 4000 ? '다른 곳에서 같은 자리로 접속했어요.' : e.code === 4004 ? '방장이 방을 떠났어요.' : '방에서 나오게 됐어요.'; msg(`<h2>연결이 끝났어요</h2><p>${why}</p><button class="btn hot disp" data-act="closeOv">타이틀로</button>`); backToTitle() } return false }
-      if (!joined) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
-  });
+// 리더가 보내 준 것
+function onLeaderMsg(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'st') { const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; owners = m.owners || {}; if (m.scr !== 'battle') B = null; if (first || (m.scr !== scr && !(scr === 'board' && m.scr === 'base'))) go(m.scr); else if (scr === 'prep') renderPrep(); else if (scr === 'board') renderBoard() }
+  else if (m.t === 'b') { B = m.B; if (scr !== 'battle' && RS) { RS.scr = 'battle'; show('battle') } fx(m.ev || []); updateHud() }
+  else if (m.t === 'goldfx') goldFx(m.r); else if (m.t === 'petfx') petFx(m.i, m.got);
+  else if (m.t === 'err') { toast(m.msg); SND.play('no') }
 }
-function backToTitle() { try { NET.link && NET.link.close() } catch (e) { } NET.mode = 'solo'; NET.link = null; NET.code = null; NET.players = []; RS = null; B = null; owners = {}; S = null; slot = -1; show('title') }
-function leaveAll() { if (isClient()) { try { NET.link.send({ t: 'leave' }) } catch (e) { } } else save(); const l = NET.link; setTimeout(() => { try { l && l.close() } catch (e) { } }, 120); NET.link = null; NET.mode = 'solo'; NET.code = null; RS = null; B = null; owners = {}; S = null; slot = -1; go('title') }
+function netReset() { NET.mode = 'solo'; NET.link = null; NET.raw = null; NET.code = null; NET.lost = false; NET.leader = null; NET.peers = []; NET.players = []; RS = null }
+function backToTitle() { try { NET.raw && NET.raw.close() } catch (e) { } netReset(); B = null; owners = {}; S = null; slot = -1; show('title') }
+function leaveAll() { save(); srvSave(); const l = NET.raw; setTimeout(() => { try { l && l.close() } catch (e) { } }, 200); netReset(); B = null; owners = {}; S = null; slot = -1; go('title') }
 
 /* ---------- 창 크기·다른 탭 ---------- */
 function fit() { const w = innerWidth, h = innerHeight, k = Math.min(w / 1920, h / 1080), st = $('#stage'); st.style.transform = `translate(${-960 * k}px,${-540 * k}px) scale(${k})`; $('#pcOnly').style.display = (w < 900 || h > w) ? 'flex' : 'none' }
@@ -583,8 +612,8 @@ $('#stage').addEventListener('scroll', e => { e.target.scrollTop = 0; e.target.s
 addEventListener('scroll', () => scrollTo(0, 0));
 let bc = null; try { bc = new BroadcastChannel('grove2-tab') } catch (e) { }
 const TAB = Math.random().toString(36).slice(2);
-if (bc) { bc.onmessage = e => { const m = e.data || {}; if (m.tab === TAB || m.t !== 'hi' || dormant) return; save(); dormant = true; try { NET.link && NET.link.close() } catch (x) { } msg('<h2>다른 탭에서 열렸어요</h2><p>같은 저장을 두 곳에서 쓰면 기록이 엉킬 수 있어 이 탭은 쉬어요.</p><button class="btn hot disp" data-act="reload">여기서 계속하기</button>') }; bc.postMessage({ t: 'hi', tab: TAB }) }
-addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save() });
+if (bc) { bc.onmessage = e => { const m = e.data || {}; if (m.tab === TAB || m.t !== 'hi' || dormant) return; save(); dormant = true; srvSave(); try { NET.raw && NET.raw.close() } catch (x) { } msg('<h2>다른 탭에서 열렸어요</h2><p>같은 저장을 두 곳에서 쓰면 기록이 엉킬 수 있어 이 탭은 쉬어요.</p><button class="btn hot disp" data-act="reload">여기서 계속하기</button>') }; bc.postMessage({ t: 'hi', tab: TAB }) }
+addEventListener('pagehide', () => { save(); srvSave() }); document.addEventListener('visibilitychange', () => { if (document.hidden) save() });
 
 
 /* ---------- 돌리기 ---------- */
