@@ -123,9 +123,11 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 .row.flash{animation:flash .3s}
 @keyframes flash{from{background:#ffe9a8}}
 .shopNote{font-size:17px;color:var(--muted);padding:14px 10px;line-height:1.5}
-#farmBtns{left:40px;top:952px;display:flex;gap:18px}
-#farmBtns .btn{height:96px;padding:0 30px;font-size:34px}
-#stageBtn{width:430px;font-size:38px!important;flex-direction:column;gap:0!important}
+#farmBtns{left:40px;top:952px;display:flex;gap:12px}
+#farmBtns .btn{height:96px;padding:0 18px;font-size:30px}
+#logDot{position:absolute;right:8px;top:8px;width:16px;height:16px;background:var(--accent2);outline:3px solid var(--ink);transform:rotate(45deg)}
+.tbar{display:block;height:8px;background:#d9cdb0;margin-top:4px}.tbar i{display:block;height:100%;background:var(--accent)}
+#stageBtn{width:330px;font-size:38px!important;flex-direction:column;gap:0!important}
 #stageBtn small{font:700 17px var(--label);opacity:.9}
 #farmRo{left:610px;top:900px;transform:translateX(-50%);padding:8px 22px;font:700 18px var(--label);background:var(--ink);color:var(--surface);white-space:nowrap}
 
@@ -225,12 +227,41 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 #resStamp{position:absolute;right:60px;top:40px;padding:10px 24px;border:6px solid var(--accent);color:var(--accent);font:400 44px var(--disp);transform:rotate(12deg)}
 
 /* 계획판 */
+#logBg{inset:0;background:linear-gradient(#1f3a2a,#2b4a36)}
+#logTitle{left:80px;top:44px;font-size:64px;color:var(--surface)}
+#logSub{left:84px;top:124px;font-size:22px;color:#cdbf9f}
+#harvAll{left:820px;top:60px;width:360px;height:84px;font-size:38px}
+#logWood{left:80px;top:180px;width:1100px;height:520px;padding:34px 30px;background:#8a5c3a;box-shadow:inset 0 0 0 10px #6e4628,inset 0 -40px 0 rgba(0,0,0,.12),8px 8px 0 rgba(0,0,0,.3);display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:216px;gap:16px 12px}
+.lslot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 6px 10px;border:0;background:rgba(43,33,24,.28);color:var(--surface);font-family:var(--label)}
+.lslot .mw{display:block;width:112px;height:106px;transform-origin:50% 100%;transition:transform .4s}
+.lslot .mw svg{width:112px;height:106px}
+.lslot b{font:700 18px var(--label);margin-top:6px;white-space:nowrap}
+.lslot>i{font:500 15px var(--label);font-style:normal;color:#e6d9bb}
+.lslot .tbar{width:120px;background:rgba(0,0,0,.3)}
+.lslot.ripe{background:rgba(246,236,212,.2);cursor:pointer;outline:4px solid var(--accent2);outline-offset:-4px}
+.lslot.ripe .mw{animation:bob 1s ease-in-out infinite}
+.lslot.ripe .rr{color:#ffe9a8;font-weight:700}
+.lslot.ripe.r2{outline-color:#9fd0ff}.lslot.ripe.r3{outline-color:#ff8fb3;background:rgba(255,220,110,.28)}
+#logUps{left:80px;top:716px;width:1100px;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.lup{position:relative;background:var(--surface);padding:14px 16px 16px;box-shadow:5px 5px 0 rgba(0,0,0,.3);color:var(--ink)}
+.lup b{font:400 23px var(--disp)}.lup em{float:right;font:700 17px var(--label);font-style:normal;color:var(--accent)}
+.lup p{margin:6px 0 10px;font-size:15px;line-height:1.35;height:62px;color:var(--muted)}
+.lup .buy{width:100%;height:52px;border:0;background:var(--ink);color:var(--surface);font:700 20px var(--label);box-shadow:4px 4px 0 rgba(0,0,0,.3)}
+.lup .buy:disabled{background:#d9cdb0;color:#9a8e74;box-shadow:none}
+#logBack{left:80px;top:968px;width:300px;height:84px;font-size:36px}
+#dex{left:1220px;top:44px;width:640px;height:992px;padding:30px 30px}
+#dex h3{margin:0;font:400 44px var(--disp)}#dex h3 span{font-size:30px;color:var(--accent);margin-left:10px}
+#dex .dsum{margin:6px 0 14px;font-size:17px;color:var(--muted)}#dex .dsum b{color:var(--accent);font-size:22px}
+.dgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.dc{display:flex;flex-direction:column;align-items:center;padding:6px 1px;background:var(--surface2);height:116px;overflow:hidden}
+.dc svg{width:56px;height:53px}.dc b{font:700 13px var(--label);margin-top:4px;white-space:nowrap}.dc i{font:500 13px var(--label);font-style:normal;color:var(--muted)}
+.dc.r1{box-shadow:inset 0 -5px 0 #86c766}.dc.r2{box-shadow:inset 0 -5px 0 #5a9fd6}.dc.r3{box-shadow:inset 0 -5px 0 #e8b03a}.dc.un{opacity:.6}
 #brdBg{inset:0;background:var(--mat3)}
 #cork{left:70px;top:70px;width:1300px;height:940px;background:#c9a06a;box-shadow:inset 0 0 0 22px var(--mat2),8px 8px 0 rgba(0,0,0,.3)}
-.colLab{top:120px;width:260px;text-align:center;font-size:40px;color:var(--ink)}
-.note{width:240px;height:150px;padding:20px 16px;text-align:center;background:#e9d9b4;box-shadow:5px 5px 0 rgba(0,0,0,.3);display:block;transition:transform .12s}
-.note b{display:block;font:700 22px/1.3 var(--label)}
-.note span{display:block;margin-top:10px;font:700 18px var(--label);color:var(--muted)}
+.colLab{top:96px;width:260px;text-align:center;font-size:40px;color:var(--ink)}
+.note{width:240px;height:108px;padding:12px 12px;text-align:center;background:#e9d9b4;box-shadow:5px 5px 0 rgba(0,0,0,.3);display:block;transition:transform .12s}
+.note b{display:block;font:700 20px/1.25 var(--label)}
+.note span{display:block;margin-top:4px;font:700 18px var(--label);color:var(--muted)}
 .note::before{content:'';position:absolute;left:50%;top:-10px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--muted);box-shadow:2px 2px 0 rgba(0,0,0,.3)}
 .note.open{background:var(--surface)}.note.open::before{background:var(--accent2)}
 .note.done{background:#fff5dc}.note.done::before{background:var(--accent)}
@@ -299,7 +330,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
     <div id="feed"></div>
     <button class="btn wood disp menuBtn" data-act="menu" style="pointer-events:auto">메뉴 <span class="key">Esc</span></button>
     <div id="shop" class="paper" style="pointer-events:auto">
-      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button></div>
+      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button><button data-act="tab" data-t="town">마을</button></div>
       <div id="qty"><button data-act="qty" data-q="1" class="on">1</button><button data-act="qty" data-q="10">10</button><button data-act="qty" data-q="max">최대</button></div>
       <div id="shopList"></div>
     </div>
@@ -307,6 +338,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
       <button class="btn hot disp" id="stageBtn" data-act="prep" data-kind="stage"></button>
       <button class="btn wood disp" id="raidBtn" data-act="prep" data-kind="raid">레이드</button>
       <button class="btn wood disp" data-act="board">계획판</button>
+      <button class="btn wood disp" id="logBtn" data-act="log" style="position:relative">통나무<i class="dot hidden" id="logDot"></i></button>
       <button class="btn wood disp" id="coopBtn" data-act="host">친구 부르기</button>
     </div>
     <div id="farmRo" class="hidden">서버에 저장되는 농장이에요. 전투는 가고 싶은 사람만 가요</div>
@@ -341,6 +373,16 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
   <section class="scr" id="s-result">
     <div id="resBg"></div>
     <div id="resPaper" class="paper"></div>
+  </section>
+
+  <section class="scr" id="s-log">
+    <div id="logBg"></div>
+    <div id="logTitle" class="disp">버섯 통나무</div><div id="logSub"></div>
+    <button class="btn hot disp" id="harvAll" data-act="harvAll">모두 따기</button>
+    <div id="logWood"></div>
+    <div id="logUps"></div>
+    <div id="dex" class="paper"></div>
+    <button class="btn wood disp" id="logBack" data-act="base">농장으로</button>
   </section>
 
   <section class="scr" id="s-board">
