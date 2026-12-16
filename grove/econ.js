@@ -61,7 +61,12 @@
       v: 1, sun: 0, run: 0, life: 0, seeds: 0, owned: HELPERS.map(() => 0), upg: [],
       gauge: 0, festUntil: 0, tapUntil: 0, prodUntil: 0, nextGold: now + 45000, gold: null,
       stats: { taps: 0, golds: 0, prestiges: 0, started: now, best: 0 }, saved: now,
+      adv: freshAdv(),
     };
+  }
+  function freshAdv() {
+    return { st: 0, max: 0, kills: 0, hp: 0, mhp: 0, boss: false, bossUntil: 0, roarUntil: 0, best: 0,
+      gear: { w: null, c: null, a: null }, heroes: {}, drops: [], fails: 0 };
   }
   function fix(G, now) { // 저장본 보정(버전이 바뀌어도 안 깨지게)
     const F = fresh(now);
@@ -70,6 +75,10 @@
     while (G.owned.length < HELPERS.length) G.owned.push(0);
     G.upg = (G.upg || []).filter(id => UPG[id]);
     G.stats = Object.assign(F.stats, G.stats || {});
+    G.adv = Object.assign(freshAdv(), G.adv || {});
+    G.adv.gear = Object.assign({ w: null, c: null, a: null }, G.adv.gear || {});
+    if (!G.adv.heroes || typeof G.adv.heroes !== 'object') G.adv.heroes = {};
+    if (!Array.isArray(G.adv.drops)) G.adv.drops = [];
     ['sun', 'run', 'life', 'seeds', 'gauge'].forEach(k => { if (!isFinite(G[k]) || G[k] < 0) G[k] = 0 });
     return G;
   }
@@ -79,7 +88,7 @@
   const helperMult = (G, i) => 2 ** TIER_AT.reduce((n, _, k) => n + (has(G, `h${i}_${k}`) ? 1 : 0), 0);
   const seedMult = G => 1 + SEED_BONUS * G.seeds;
   const globMult = G => 1.5 ** count(G, 'glob');
-  function helperSps(G, i) { return HELPERS[i].sps * helperMult(G, i) * globMult(G) * seedMult(G) }
+  function helperSps(G, i) { return HELPERS[i].sps * helperMult(G, i) * globMult(G) * seedMult(G) * advMult(G) }
   // 축제·버프를 뺀 기본 초당 생산
   function baseSps(G) { let s = 0; for (let i = 0; i < HELPERS.length; i++) s += G.owned[i] * helperSps(G, i); return s }
   const festOn = (G, now) => G.festUntil > now;
@@ -88,7 +97,7 @@
   function chorusMult(G, n) { return 1 + (0.25 + 0.1 * count(G, 'chorus')) * Math.max(0, n - 1) }
   // 한 번 누를 때 햇살(크리티컬 제외)
   function tapValue(G, now, n) {
-    const base = (2 ** count(G, 'tap')) * seedMult(G) + baseSps(G) * resPct(G);
+    const base = (2 ** count(G, 'tap')) * seedMult(G) * advMult(G) + baseSps(G) * resPct(G);
     return base * chorusMult(G, n || 1) * (festOn(G, now) ? FEST_MULT : 1) * (G.tapUntil > now ? 10 : 1);
   }
   const CRIT_P = 0.06, CRIT_X = 7;
@@ -112,6 +121,7 @@
   function tick(G, now, dt) {
     const ev = [];
     if (dt > 0) earn(G, sps(G, now) * dt);
+    advTick(G, now, dt, ev);
     if (G.gold && G.gold.until <= now) { G.gold = null; ev.push({ t: 'goldgone' }) }
     if (!G.gold && now >= G.nextGold) {
       G.gold = { id: Math.floor(Math.random() * 1e9), x: 0.18 + Math.random() * 0.64, y: 0.16 + Math.random() * 0.5, until: now + goldLife(G) };
@@ -121,12 +131,16 @@
     return ev;
   }
   // n번 누르기(c번은 크리티컬). 받은 햇살을 돌려준다.
-  function taps(G, now, n, c, chorusN) {
+  function taps(G, now, n, c, chorusN, cid) {
     const v = tapValue(G, now, chorusN), got = v * (n - c) + v * CRIT_X * c;
     earn(G, got); G.stats.taps += n;
+    const H = cid && G.adv.heroes[cid];
+    if (H) H.seen = now;
+    const dmg = got * heroMult(H) * gearMult(G, 'w');
+    const ev = hit(G, now, dmg);
     let fest = false;
     if (!festOn(G, now)) { G.gauge += n; if (G.gauge >= gaugeMax(G)) { G.gauge = 0; G.festUntil = now + festLen(G); fest = true } }
-    return { got, fest };
+    return { got, fest, dmg, ev };
   }
   function buyHelper(G, i, q) {
     if (!(i >= 0 && i < HELPERS.length)) return '없는 친구예요';
@@ -160,7 +174,9 @@
   function prestige(G, now) {
     const s = seedsFor(G);
     if (s < 1) return '아직 씨앗이 맺히지 않았어요';
-    const keep = { seeds: G.seeds + s, life: G.life, stats: G.stats };
+    const A = G.adv;
+    const adv = Object.assign(freshAdv(), { heroes: A.heroes, gear: A.gear, best: A.best, drops: A.drops });
+    const keep = { seeds: G.seeds + s, life: G.life, stats: G.stats, adv };
     const F = fresh(now);
     Object.assign(G, F, keep);
     G.stats.prestiges++;
@@ -173,6 +189,121 @@
     const amt = baseSps(G) * sec * OFFLINE_RATE;
     if (amt > 0) earn(G, amt);
     return { sec, amt };
+  }
+
+  /* ================= 원정 (RPG) ================= */
+  const ZONES = [
+    { name: '이끼 오솔길', color: '#4f8a5b', mons: [['그림자 버섯', 'shroom', '#6b4f8a'], ['가시 달팽이', 'blob', '#8a6b3f'], ['먼지 박쥐', 'bat', '#5a5a6e']], boss: ['썩은 그루터기 왕', 'spike', '#6e4a2e'] },
+    { name: '안개 늪', color: '#4f7a7a', mons: [['늪 거머리', 'blob', '#3f6e5a'], ['안개 도깨비불', 'bat', '#7fb0c8'], ['진흙 두꺼비', 'shroom', '#6e5a3f']], boss: ['늪의 여왕 개구리', 'blob', '#3f8a4f'] },
+    { name: '잿빛 협곡', color: '#8a5a3f', mons: [['재 여우', 'bat', '#8a4f3a'], ['돌 딱정벌레', 'spike', '#6e6e6e'], ['그을음 까마귀', 'bat', '#3a3a44']], boss: ['용암 고슴도치', 'spike', '#c8502f'] },
+    { name: '서리 숲', color: '#5a8ab0', mons: [['서리 늑대', 'spike', '#9ab8d8'], ['고드름 요정', 'bat', '#bfe3ff'], ['눈 부엉이', 'blob', '#e8eef5']], boss: ['얼음 사슴 왕', 'shroom', '#6fa8dc'] },
+    { name: '별 없는 밤', color: '#3a3a6e', mons: [['밤 그림자', 'blob', '#2c2c4a'], ['별 도둑', 'bat', '#5a4f8a'], ['꿈 먹는 나방', 'shroom', '#8a6bb0']], boss: ['달을 삼킨 고래', 'blob', '#24245a'] },
+  ];
+  const KILLS_PER_STAGE = 10, BOSS_TIME = 30000, BOSS_HP = 8;
+  const HP_BASE = 10, HP_GROW = 1.55;
+  const SKILLS = [
+    { id: 'slash', name: '회오리 베기', icon: '🌀', lv: 1, cd: 25, desc: '한 번에 누르기 피해 ×30' },
+    { id: 'roar', name: '숲의 함성', icon: '📣', lv: 5, cd: 60, desc: '10초 동안 친구들 공격 ×4' },
+    { id: 'guard', name: '시간의 가호', icon: '⏳', lv: 10, cd: 90, desc: '보스 제한 시간 +10초' },
+    { id: 'star', name: '별똥별', icon: '🌠', lv: 20, cd: 120, desc: '적 최대 체력의 20% 피해' },
+  ];
+  const SKILL = Object.fromEntries(SKILLS.map(k => [k.id, k]));
+  const GEAR_SLOTS = { w: { name: '무기', eff: '누르기 피해', base: ['나무 검', '도토리 망치', '가시 창', '달빛 활'] },
+    c: { name: '망토', eff: '친구들 공격', base: ['이끼 망토', '잎사귀 외투', '이슬 로브', '반딧불 숄'] },
+    a: { name: '부적', eff: '햇살 생산', base: ['도토리 부적', '별 조약돌', '깃털 목걸이', '이슬 반지'] } };
+  const RARITY = [{ name: '일반', mult: 1, p: 0.6, pre: '' }, { name: '희귀', mult: 1.8, p: 0.28, pre: '반짝이는 ' },
+    { name: '영웅', mult: 3, p: 0.1, pre: '영웅의 ' }, { name: '전설', mult: 5, p: 0.02, pre: '전설의 ' }];
+
+  const zoneOf = st => ZONES[Math.floor(st / KILLS_PER_STAGE) % ZONES.length];
+  const zoneTier = st => Math.floor(st / (KILLS_PER_STAGE * ZONES.length));
+  function monHp(st) { return HP_BASE * HP_GROW ** st }
+  function monInfo(A) {
+    const z = zoneOf(A.st), t = zoneTier(A.st);
+    const m = A.boss ? z.boss : z.mons[(A.kills + A.st) % 3];
+    return { name: (t ? `${'깊은 '.repeat(Math.min(t, 2))}` : '') + m[0], shape: m[1], color: m[2], boss: A.boss, zone: z.name, zcolor: z.color };
+  }
+  const advMult = G => (1 + 0.01 * G.adv.max) * gearMult(G, 'a');
+  function gearMult(G, s) { const g = G.adv.gear[s]; return 1 + (g ? g.v : 0) / 100 * (s === 'a' ? 0.5 : 1) }
+  const heroMult = H => H ? 1 + 0.15 * (H.lv - 1) : 1;
+  const expNeed = lv => Math.floor(8 * 1.22 ** (lv - 1));
+  function partyDps(G, now) { return baseSps(G) * gearMult(G, 'c') * (G.adv.roarUntil > now ? 4 : 1) * (festOn(G, now) ? FEST_MULT : 1) * (G.prodUntil > now ? 5 : 1) }
+  function ensureHero(G, cid, name, char) {
+    let H = G.adv.heroes[cid];
+    if (!H) {
+      // 오래 안 온 모험가부터 정리(최대 12명)
+      const ids = Object.keys(G.adv.heroes);
+      if (ids.length >= 12) { ids.sort((a, b) => (G.adv.heroes[a].seen || 0) - (G.adv.heroes[b].seen || 0)); delete G.adv.heroes[ids[0]] }
+      H = G.adv.heroes[cid] = { lv: 1, exp: 0, name: name || '모험가', char: char || 'hanato', cd: {}, seen: 0, kills: 0 };
+    }
+    if (name) H.name = name; if (char) H.char = char;
+    return H;
+  }
+  function spawn(G) { const A = G.adv; A.mhp = monHp(A.st) * (A.boss ? BOSS_HP : 1); A.hp = A.mhp }
+  function rollGear(st) {
+    let r = 0, x = Math.random(); for (let i = 0; i < RARITY.length; i++) { if (x < RARITY[i].p) { r = i; break } x -= RARITY[i].p }
+    const slots = ['w', 'c', 'a'], s = slots[Math.floor(Math.random() * 3)], S = GEAR_SLOTS[s];
+    const v = Math.round((4 + st * 0.6) * RARITY[r].mult * (0.85 + Math.random() * 0.3));
+    return { s, r, v, n: RARITY[r].pre + S.base[Math.floor(Math.random() * S.base.length)], st };
+  }
+  function giveDrop(G, it) {
+    const A = G.adv, cur = A.gear[it.s];
+    it.eq = !cur || it.v > cur.v;
+    if (it.eq) A.gear[it.s] = { s: it.s, r: it.r, v: it.v, n: it.n, st: it.st };
+    A.drops.unshift(it); A.drops = A.drops.slice(0, 6);
+    return it;
+  }
+  function onKill(G, now, ev) {
+    const A = G.adv, wasBoss = A.boss, st = A.st;
+    const bounty = Math.min(A.mhp * 0.1, (baseSps(G) + tapValue(G, now, 1)) * (wasBoss ? 10 : 1)); earn(G, bounty);
+    const exp = (1 + Math.floor(st / 2)) * (wasBoss ? 5 : 1);
+    const lvups = [];
+    for (const cid in A.heroes) {
+      const H = A.heroes[cid]; if (!(H.seen > now - 60000)) continue;
+      H.exp += exp; H.kills = (H.kills || 0) + 1;
+      while (H.exp >= expNeed(H.lv)) { H.exp -= expNeed(H.lv); H.lv++; lvups.push({ cid, name: H.name, lv: H.lv }) }
+    }
+    let drop = null;
+    if (wasBoss || Math.random() < 0.02) drop = giveDrop(G, rollGear(st));
+    const name = monInfo(A).name;
+    if (wasBoss) { A.boss = false; A.kills = 0; A.st++; A.fails = 0; if (A.st > A.max) A.max = A.st; if (A.st > A.best) A.best = A.st }
+    else { A.kills++; if (A.kills >= KILLS_PER_STAGE) { A.boss = true; A.bossUntil = now + BOSS_TIME } }
+    spawn(G);
+    ev.push({ t: 'kill', boss: wasBoss, name, bounty, exp, drop, lvups, st: A.st });
+  }
+  function hit(G, now, dmg) {
+    const A = G.adv, ev = [];
+    if (A.hp <= 0 || !A.mhp) spawn(G);
+    if (!(dmg > 0)) return ev;
+    let guard = 0;
+    while (dmg > 0 && guard++ < 3) { // 남는 피해는 다음 적까지 최대 3마리
+      const d = Math.min(dmg, A.hp); A.hp -= d; dmg -= d;
+      if (A.hp <= 1e-9) onKill(G, now, ev); else break;
+      if (A.boss) break;
+    }
+    return ev;
+  }
+  function advTick(G, now, dt, ev) {
+    const A = G.adv;
+    if (!A.mhp) spawn(G);
+    if (A.boss && now > A.bossUntil) {
+      A.boss = false; A.kills = 0; A.fails++; spawn(G);
+      ev.push({ t: 'bossfail', name: zoneOf(A.st).boss[0] });
+    }
+    if (dt > 0) ev.push(...hit(G, now, partyDps(G, now) * dt));
+  }
+  // 스킬 쓰기. 성공하면 결과, 아니면 안내 문구
+  function useSkill(G, now, cid, id) {
+    const H = G.adv.heroes[cid], k = SKILL[id], A = G.adv;
+    if (!H || !k) return '없는 스킬이에요';
+    if (H.lv < k.lv) return `Lv ${k.lv}부터 쓸 수 있어요`;
+    if ((H.cd[id] || 0) > now) return '아직 준비 중이에요';
+    let ev = [], dmg = 0;
+    if (id === 'slash') { dmg = tapValue(G, now, 1) * 30 * heroMult(H) * gearMult(G, 'w'); ev = hit(G, now, dmg) }
+    else if (id === 'roar') A.roarUntil = now + 10000;
+    else if (id === 'guard') { if (!A.boss) return '보스와 싸울 때만 쓸 수 있어요'; A.bossUntil += 10000 }
+    else if (id === 'star') { if (A.hp <= 0) spawn(G); dmg = A.mhp * 0.2; ev = hit(G, now, dmg) }
+    H.cd[id] = now + k.cd * 1000; H.seen = now;
+    return { k, dmg, ev };
   }
 
   // 숫자: 한국식 만·억·조…
@@ -192,6 +323,7 @@
     HELPERS, UPGRADES, UPG, STAGES, TIER_AT, GROW, OFFLINE_RATE, OFFLINE_MAX, SEED_BONUS, SEED_BASE, FEST_MULT, CHORUS_WINDOW, CRIT_P, CRIT_X, GOLD_FX,
     fresh, fix, has, count, helperMult, helperSps, baseSps, sps, festOn, tapValue, chorusMult, resPct, seedMult, gaugeMax, festLen, goldLife,
     costOf, maxBuy, seedsFor, stageOf, tick, taps, buyHelper, buyUpgrade, pickGold, prestige, offline, fmt, earn,
+    ZONES, SKILLS, SKILL, GEAR_SLOTS, RARITY, KILLS_PER_STAGE, BOSS_TIME, freshAdv, monHp, monInfo, advMult, gearMult, heroMult, expNeed, partyDps, ensureHero, hit, useSkill, zoneOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = ECON; else root.ECON = ECON;
 })(typeof window !== 'undefined' ? window : globalThis);
