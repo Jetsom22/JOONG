@@ -50,6 +50,7 @@ main에 푸시하면 GitHub Actions(`.github/workflows/pages.yml`)가 Pages로 �
 | [증강 윷놀이](https://jetsom22.github.io/JOONG/yut/) (`/yut/`) | 퍼리 친구들과 증강을 골라 판을 뒤집는 2~4인 윷놀이. 한 기기 또는 방 코드로 온라인 플레이 | [yut/README.md](yut/README.md) |
 | [털뭉치 컬링](https://jetsom22.github.io/JOONG/curl/) (`/curl/`) | 퍼리 얼굴 털뭉치를 튕겨 과녁 한가운데를 차지하는 1~4인 물리 컬링 (한 기기) | |
 | [도토리 눈치싸움](https://jetsom22.github.io/JOONG/dotori/) (`/dotori/`) | 바구니를 동시에 몰래 골라 혼자면 독차지, 겹치면 나눠 먹는 2~5인 눈치 게임. 방 코드로 온라인 플레이 | |
+| [함께 키우는 숲](https://jetsom22.github.io/JOONG/grove/) (`/grove/`) | 나무를 톡톡 두드려 햇살을 모으고 퍼리 친구들을 불러 숲을 키우는 1~4인 협동 클리커. 방 코드로 친구와 같은 숲을 함께 키움 | [grove/README.md](grove/README.md) |
 
 게임별 규칙·캐릭터·개발 메모는 각 게임 폴더의 문서에서 관리합니다.
 
