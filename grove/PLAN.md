@@ -186,3 +186,14 @@
 - [Legends of IdleOn (Steam)](https://store.steampowered.com/app/1476970/Legends_of_Idleon_MMO/), [초보자 안내서](https://docs.google.com/document/u/0/d/1oB_eSa2_4l3Og1dxZp03fDZ_NVyfUzomChYy36Orx9M/mobilebasic)
 - [Rusty's Retirement (Siliconera 리뷰)](https://www.siliconera.com/review-rustys-retirement-offers-a-calming-and-simplistic-respite/)
 - [Quest for Progress: The Math and Design of Idle Games (GDC)](https://gdcvault.com/play/1023876/Quest-for-Progress-The-Math), [The Math of Idle Games (Game Developer)](https://gamedeveloper.com/design/the-math-of-idle-games-part-i)
+
+
+## 0.5 방향 수정 (M1.5)
+
+실시간 원정 중심 설계를 접고 아래로 바꿨다. 위 본문의 실시간 원정 설명은 이전 안이다.
+
+- 중심은 클리커 + 인크리멘탈이다. 버섯 농장에서 버섯밭과 소동물을 키운다.
+- 키운 힘으로 스테이지를 하나씩 민다. 전투는 턴제다(아군 턴 → 적 턴, 행동력 3점, 랜턴은 턴 제한).
+- 스테이지 5 뒤로 레이드가 열린다. 피해가 누적되는 큰 보스를 함께 깎는다.
+- 스테이지와 레이드를 깰 때마다 농장 수확이 영구히 늘어 다시 농장으로 돌아온다.
+- 자세한 수치와 구조는 `v2/README.md`와 `v2/rules.js`.

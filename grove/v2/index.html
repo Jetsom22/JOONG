@@ -23,6 +23,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 #stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:var(--bg)}
 #cv{position:absolute;left:0;top:0;width:1920px;height:1080px;display:block}
 #cv.hit{cursor:var(--curHit)}
+.scr .paper,.scr .wood,.scr .btn{pointer-events:auto}
 .scr{position:absolute;inset:0;display:none}
 .scr.on{display:block}
 .scr>*{position:absolute}
@@ -73,38 +74,46 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 .menuBtn{right:30px;top:24px;width:190px;height:84px;font-size:34px}
 .ro{left:50%;top:124px;transform:translateX(-50%);padding:10px 26px;font:700 20px var(--label);background:var(--ink);color:var(--surface)}
 
-/* 본부 */
-#baseSky{inset:0;background:linear-gradient(#efe4c8,#e8dcbf 52%,#c9a874 52%)}
-#baseGrass{left:0;top:540px;width:1920px;height:44px;background:#3f6f45}
-.pine{width:0;height:0;border-left:var(--w) solid transparent;border-right:var(--w) solid transparent;border-bottom:var(--h) solid var(--c)}
-#hq{left:740px;top:230px;width:440px;height:340px;background:var(--surface2);clip-path:polygon(50% 0,100% 100%,0 100%)}
-#hqDoor{left:928px;top:420px;width:64px;height:150px;background:var(--mat1)}
-#hqPole{left:956px;top:150px;width:8px;height:100px;background:var(--mat1)}
-#hqFlag{left:964px;top:150px;width:76px;height:46px;background:var(--accent);animation:flag 2.4s ease-in-out infinite;transform-origin:left}
-@keyframes flag{50%{transform:skewY(6deg) scaleX(.94)}}
-#hqSign{left:800px;top:590px;width:320px;height:62px;font-size:30px;text-align:center;line-height:62px}
-.bld{width:320px;height:250px}
-.bld .roof{position:absolute;left:0;top:0;width:100%;height:76px;background:var(--mat2);clip-path:polygon(50% 0,100% 100%,0 100%)}
-.bld .body{position:absolute;left:22px;top:60px;right:22px;height:120px;background:var(--bc);box-shadow:inset 0 -14px 0 rgba(0,0,0,.14)}
-.bld .lot{position:absolute;left:22px;top:60px;right:22px;height:120px;outline:4px dashed rgba(43,33,24,.4);outline-offset:-4px;font:400 34px var(--disp);color:rgba(43,33,24,.5);display:flex;align-items:center;justify-content:center}
-.bld .plate{position:absolute;left:40px;right:40px;top:168px;height:70px;text-align:center}
-.bld .plate b{display:block;font:700 20px var(--label);margin-top:9px}
-.bld .plate span{font-size:15px;color:var(--muted)}
-.bld:hover .plate{transform:translateY(-4px)}
-.bld.sel .plate{outline-color:var(--accent);background:#fff5dc}
-.bld.can::after{content:'';position:absolute;right:26px;top:150px;width:26px;height:26px;background:var(--accent2);transform:rotate(45deg);animation:pulse 1s ease-in-out infinite}
-@keyframes pulse{50%{transform:rotate(45deg) scale(1.3)}}
-.bld.locked{opacity:.6;pointer-events:none}
-#bPanel{right:30px;top:150px;width:400px;padding:34px 34px 30px}
-#bPanel h3{margin:0;font:400 38px var(--disp)}
-#bPanel p{margin:12px 0;font-size:21px;line-height:1.5}
-#bPanel .cost{font:700 22px var(--label)}
-#bPanel .btn{width:100%;height:76px;font-size:30px;margin-top:14px}
-#goBtn{left:740px;top:910px;width:440px;height:130px;font-size:64px;animation:beat 1.6s ease-in-out infinite}
-@keyframes beat{50%{transform:scale(1.035)}}
-#boardBtn{left:300px;top:930px;width:330px;height:96px;font-size:36px}
-#coopBtn{left:1290px;top:930px;width:330px;height:96px;font-size:36px}
-#baseHint{left:50%;top:680px;transform:translateX(-50%);padding:14px 30px;font:700 22px var(--label);white-space:nowrap}
+/* 농장 */
+#farmCount{left:40px;top:28px;padding:18px 34px 16px;min-width:420px}
+#farmCount .n{font:400 72px/1 var(--disp);display:flex;align-items:center;gap:14px}
+#farmCount .n svg{width:64px;height:64px}
+#farmCount .r{font:700 22px var(--label);color:var(--muted);margin-top:6px}
+#farmBuffs{left:40px;top:176px;display:flex;gap:8px}
+#farmBuffs span{padding:6px 14px;background:var(--accent2);font:700 18px var(--label);box-shadow:3px 3px 0 rgba(0,0,0,.3)}
+#farmPlayers{left:40px;top:226px;display:flex;gap:8px;flex-wrap:wrap;width:700px}
+#farmPlayers span{padding:6px 14px;background:var(--surface);font:700 17px var(--label);box-shadow:3px 3px 0 rgba(0,0,0,.25);border-left:8px solid var(--pc,#c8432a)}
+#farmPlayers span.on{background:#fff5dc;transform:translateY(-3px)}
+#farmHint{left:610px;top:330px;transform:translateX(-50%);padding:12px 26px;font:700 22px var(--label);white-space:nowrap;animation:bob 1.4s ease-in-out infinite}
+@keyframes bob{50%{margin-top:-8px}}
+#shop{left:1240px;top:126px;width:650px;height:924px;padding:26px 26px 20px;display:flex;flex-direction:column}
+#shopTabs{display:flex;gap:8px;margin-bottom:14px}
+#shopTabs button{flex:1;height:60px;font:400 30px var(--disp);background:var(--surface2);position:relative}
+#shopTabs button.on{background:var(--ink);color:var(--surface)}
+#shopTabs .dot{position:absolute;right:10px;top:8px;width:14px;height:14px;background:var(--accent);transform:rotate(45deg)}
+#qty{display:flex;gap:6px;justify-content:flex-end;margin-bottom:8px}
+#qty button{width:84px;height:38px;font:700 18px var(--label);background:var(--surface2)}
+#qty button.on{background:var(--accent);color:#fff}
+#shopList{flex:1;overflow:hidden auto;scrollbar-width:thin;padding-right:6px}
+.row{display:grid;grid-template-columns:76px 1fr 170px;gap:14px;align-items:center;height:96px;padding:0 10px;border-bottom:2px dashed rgba(106,86,64,.3)}
+.row .ic{width:72px;height:72px}
+.row b{font:400 28px var(--disp)}
+.row em{font:400 28px var(--disp);font-style:normal;color:var(--accent);margin-left:10px}
+.row p{margin:2px 0 0;font-size:16px;color:var(--muted);line-height:1.3}
+.row .buy{height:68px;background:var(--ink);color:var(--surface);font:700 20px/1.2 var(--label);box-shadow:4px 4px 0 rgba(0,0,0,.3);transition:transform .08s}
+.row .buy small{display:block;font-size:14px;opacity:.75}
+.row .buy:active{transform:scale(.95)}
+.row .buy:disabled{background:#d9cdb0;color:#9a8e74;box-shadow:none}
+.row.lock{opacity:.5}
+.row img.ic{border-radius:50%;object-fit:cover;background:var(--surface2)}
+.row.flash{animation:flash .3s}
+@keyframes flash{from{background:#ffe9a8}}
+.shopNote{font-size:17px;color:var(--muted);padding:14px 10px;line-height:1.5}
+#farmBtns{left:40px;top:952px;display:flex;gap:18px}
+#farmBtns .btn{height:96px;padding:0 30px;font-size:34px}
+#stageBtn{width:430px;font-size:38px!important;flex-direction:column;gap:0!important}
+#stageBtn small{font:700 17px var(--label);opacity:.9}
+#farmRo{left:610px;top:900px;transform:translateX(-50%);padding:8px 22px;font:700 18px var(--label);background:var(--ink);color:var(--surface);white-space:nowrap}
 
 /* 원정 준비 */
 #prepBg{inset:0;background:#e8dcbf}
@@ -131,76 +140,60 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 #backBtn{left:80px;top:936px;width:260px;height:90px;font-size:34px}
 #prepNote{left:380px;top:950px;width:960px;font-size:20px;color:var(--muted);line-height:1.5}
 
-/* 전투 HUD */
-#hLantern{left:40px;top:30px;width:520px;height:96px}
+/* 전투 HUD (턴제) */
+#hLantern{left:40px;top:30px;width:470px;height:96px}
 #hLantern .lamp{position:absolute;left:24px;top:18px;width:46px;height:60px}
-#hLantern b{position:absolute;left:88px;top:14px;font:400 30px var(--disp)}
-#lanBar{position:absolute;left:190px;top:24px;width:300px;height:30px}
-#lanBar i{background:var(--spirit)}
-#lanBar.low i{background:var(--hp);animation:blink .5s steps(2) infinite}
-@keyframes blink{50%{opacity:.5}}
-#lanTxt{position:absolute;left:190px;top:62px;font:700 16px var(--label);color:var(--muted)}
-#hTrack{left:640px;top:30px;width:780px;height:96px}
-#hTrack .pip{position:absolute;top:24px;width:46px;height:46px;background:var(--surface2);outline:2px solid var(--ink)}
-#hTrack .pip.done{background:#5a7a52}
-#hTrack .pip.now{background:var(--accent);animation:pulse2 1s ease-in-out infinite}
-#hTrack .pip.rest::after{content:'';position:absolute;left:14px;top:14px;width:18px;height:18px;background:var(--accent2)}
-@keyframes pulse2{50%{transform:scale(1.12)}}
-#hTrack .bossPip{position:absolute;right:24px;top:16px;width:150px;height:64px;background:var(--mat1);color:var(--surface);font:400 30px/64px var(--disp);text-align:center}
-#hTrack .bossPip.now{background:var(--accent)}
-#hSec{left:640px;top:132px;font:700 18px var(--label);color:var(--surface);background:rgba(19,38,27,.8);padding:4px 14px}
-#hMult{left:1460px;top:30px;width:200px;height:96px}
-#hMult span{position:absolute;left:22px;top:14px;font:400 22px var(--disp);color:var(--muted)}
-#hMult b{position:absolute;left:22px;top:42px;font:400 40px var(--disp);color:var(--accent)}
-#retBtn{left:1690px;top:24px;width:200px;height:110px;font-size:40px;clip-path:polygon(0 0,84% 0,100% 50%,84% 100%,0 100%);justify-content:flex-start;padding-left:22px}
-#hBottom{left:0;top:900px;width:1920px;height:180px;background:var(--mat1);box-shadow:inset 0 8px 0 var(--mat2)}
-#myFace{left:40px;top:924px;width:132px;height:132px;background:var(--surface);outline:6px solid var(--accent2);outline-offset:-6px;object-fit:cover}
-#myName{left:196px;top:928px;font-size:36px;color:var(--surface)}
-#myCls{left:196px;top:978px;font:500 18px var(--label);color:#cdbf9f}
-#myHp{left:196px;top:1014px;width:300px;height:16px}
-#myHp i{background:var(--hp)}
-#myState{left:196px;top:1036px;font:700 16px var(--label);color:var(--accent2)}
-#skills{left:560px;top:924px;display:flex;gap:18px}
-.sk{position:relative;width:132px;height:132px;display:block;transition:transform .1s}
-.sk:hover{transform:translateY(-4px)}
-.sk:active{transform:scale(.94)}
-.sk .ic{position:absolute;left:36px;top:16px;width:60px;height:60px}
-.sk .nm{position:absolute;left:0;right:0;top:88px;text-align:center;font:700 16px var(--label)}
-.sk .key{position:absolute;left:-6px;top:-6px}
-.sk .cdm{position:absolute;inset:0;background:rgba(19,38,27,.74);display:flex;align-items:center;justify-content:center;font:400 46px var(--disp);color:var(--surface)}
-.sk.ready{outline-color:var(--accent)}
-.sk.lock{filter:saturate(.2);opacity:.6}
-#mates{left:1190px;top:924px;display:flex;gap:22px}
-.mate{position:relative;width:126px;height:132px}
-.mate img{position:absolute;left:18px;top:0;width:90px;height:90px;object-fit:cover;outline:4px solid var(--surface);outline-offset:-4px;background:var(--surface2)}
-.mate.down img{filter:grayscale(1) brightness(.5)}
-.mate .bar{position:absolute;left:3px;top:98px;width:120px;height:12px}
-.mate .bar i{background:var(--hp)}
-.mate span{position:absolute;left:0;right:0;top:113px;text-align:center;font:700 14px var(--label);color:#cdbf9f;white-space:nowrap}
-#hLoot{left:1640px;top:924px;width:250px;height:132px;padding:14px 22px;font:700 20px/1.6 var(--label)}
-#hSup{left:40px;top:140px;display:flex;gap:8px}
-#hSup span{padding:4px 12px;background:var(--surface);font:700 16px var(--label);box-shadow:3px 3px 0 rgba(0,0,0,.3)}
+#hLantern b{position:absolute;left:88px;top:12px;font:400 30px var(--disp)}
+#lanPips{position:absolute;left:88px;top:54px;display:flex;gap:5px}
+#lanPips i{width:22px;height:22px;background:var(--spirit);outline:2px solid var(--ink)}
+#lanPips i.off{background:rgba(0,0,0,.2)}
+#hStage{left:560px;top:30px;width:800px;height:96px;text-align:center}
+#hStage b{display:block;font:400 34px var(--disp);margin-top:12px}
+#hStage span{font:700 19px var(--label);color:#f2dfb8}
+#hRaid{left:560px;top:140px;width:800px;height:34px;background:rgba(0,0,0,.5);outline:4px solid var(--ink)}
+#hRaid i{display:block;height:100%;background:#b03c62;transition:width .3s}
+#hRaid span{position:absolute;inset:0;text-align:center;font:700 20px/34px var(--label);color:#fff}
+#hPhase{left:1410px;top:30px;width:480px;height:96px;text-align:center;font:400 44px/96px var(--disp)}
+#hPhase.enemy{background:var(--accent);color:#fff}
+#hBottom{left:0;top:880px;width:1920px;height:200px;background:var(--mat1);box-shadow:inset 0 8px 0 var(--mat2)}
+#party{left:26px;top:900px;display:flex;gap:12px}
+.pc{position:relative;width:236px;height:164px;display:block;text-align:left;transition:transform .1s}
+.pc:hover{transform:translateY(-4px)}
+.pc img{position:absolute;left:12px;top:12px;width:76px;height:76px;object-fit:cover;background:var(--surface2)}
+.pc b{position:absolute;left:98px;top:10px;font:400 26px var(--disp);white-space:nowrap}
+.pc .cls{position:absolute;left:98px;top:42px;font:700 14px var(--label);color:var(--muted);white-space:nowrap}
+.pc .aps{position:absolute;left:98px;top:66px;display:flex;gap:5px}
+.pc .aps i{width:20px;height:20px;background:var(--accent2);outline:2px solid var(--ink);transform:rotate(45deg) scale(.8)}
+.pc .aps i.off{background:rgba(0,0,0,.18)}
+.pc .bar{position:absolute;left:12px;right:12px;top:98px;height:16px}
+.pc .bar i{background:var(--hp)}
+.pc .hpn{position:absolute;left:12px;top:118px;font:700 15px var(--label)}
+.pc .st{position:absolute;right:12px;top:118px;font:700 15px var(--label);color:var(--accent)}
+.pc .own{position:absolute;left:-6px;top:-8px;padding:2px 8px;background:var(--muted);color:#fff;font:700 13px var(--label)}
+.pc .own.me{background:var(--accent)}
+.pc.sel{outline:6px solid var(--accent2);outline-offset:-6px;background:#fff5dc}
+.pc.down{filter:grayscale(1) brightness(.75)}
+.pc.done{opacity:.6}
+#acts{left:1030px;top:900px;display:flex;gap:10px}
+.ab{position:relative;width:134px;height:164px;display:block;transition:transform .1s}
+.ab:hover{transform:translateY(-4px)}
+.ab:active{transform:scale(.95)}
+.ab .ic{position:absolute;left:35px;top:18px;width:64px;height:64px}
+.ab .nm{position:absolute;left:0;right:0;top:92px;text-align:center;font:700 16px/1.2 var(--label)}
+.ab .key{position:absolute;left:-6px;top:-6px}
+.ab .cost{position:absolute;right:6px;top:6px;display:flex;gap:3px}
+.ab .cost i{width:14px;height:14px;background:var(--accent2);outline:2px solid var(--ink);transform:rotate(45deg)}
+.ab .cdm{position:absolute;inset:0;background:rgba(19,38,27,.74);display:flex;align-items:center;justify-content:center;font:400 34px var(--disp);color:var(--surface)}
+.ab.arm{outline:6px solid var(--accent);outline-offset:-6px;transform:translateY(-8px)}
+.ab.no{filter:saturate(.3);opacity:.6}
+#endBtn{left:1610px;top:900px;width:284px;height:100px;font-size:44px}
+#autoBtn{left:1610px;top:1010px;width:284px;height:54px;font:700 20px var(--label);background:var(--surface2);color:var(--ink)}
+#autoBtn.on{background:var(--accent2)}
+#aimHint{left:50%;top:196px;transform:translateX(-50%);padding:10px 26px;font:700 22px var(--label);background:var(--ink);color:var(--surface);white-space:nowrap}
 #banner{left:50%;top:330px;transform:translate(-50%,-50%) rotate(-4deg) scale(.4);opacity:0;text-align:center;pointer-events:none;transition:transform .3s cubic-bezier(.2,1.7,.4,1),opacity .2s;white-space:nowrap}
 #banner.show{opacity:1;transform:translate(-50%,-50%) rotate(-4deg) scale(1)}
 #banner b{display:block;font:400 120px/1 var(--disp);color:#ff6a4a;text-shadow:7px 7px 0 var(--accent2),13px 13px 0 var(--mat1)}
 #banner span{display:inline-block;margin-top:18px;padding:8px 26px;background:var(--surface);font:700 26px var(--label);box-shadow:4px 4px 0 rgba(0,0,0,.35)}
-
-/* 투표(쉼터·갈림길) */
-#vote{background:rgba(10,20,14,.72)}
-#voteTitle{left:0;right:0;top:150px;text-align:center;font-size:84px;color:var(--surface);text-shadow:6px 6px 0 var(--mat1)}
-#voteSub{left:0;right:0;top:256px;text-align:center;font:700 26px var(--label);color:#cdbf9f}
-#voteOpts{left:0;right:0;top:330px;display:flex;justify-content:center;gap:40px}
-.vcard{position:relative;width:360px;height:480px;padding:40px 30px;text-align:center;display:block;transition:transform .15s cubic-bezier(.3,1.8,.5,1)}
-.vcard:nth-child(odd){transform:rotate(-2deg)}.vcard:nth-child(even){transform:rotate(2deg)}
-.vcard:hover{transform:translateY(-16px) rotate(0)}
-.vcard .ic{width:150px;height:150px;margin:20px auto}
-.vcard b{display:block;font:400 42px var(--disp);margin-top:20px}
-.vcard p{font-size:23px;line-height:1.45;color:var(--muted)}
-.vcard .votes{position:absolute;left:0;right:0;bottom:24px;font:700 20px var(--label);color:var(--accent)}
-.vcard.mine{outline:8px solid var(--accent);outline-offset:-8px}
-.vcard.big{width:520px}
-#voteTime{left:560px;top:850px;width:800px;height:18px}
-#voteTime i{background:var(--accent2)}
 
 /* 결산 */
 #resBg{inset:0;background:#e8dcbf}
@@ -267,7 +260,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 
   <section class="scr" id="s-title">
     <div id="logo" class="disp">덩굴 너머</div>
-    <div id="logoSub">퍼리 원정대의 협동 원정 이야기</div>
+    <div id="logoSub">버섯과 소동물을 키워 덩굴 너머로 나아가는 이야기</div>
     <div id="titleMenu">
       <button class="btn paper disp" data-act="continue" id="tContinue">이어하기</button>
       <button class="btn paper disp" data-act="slots">새 게임 · 불러오기</button>
@@ -281,48 +274,51 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
       <div style="display:flex;gap:20px;align-items:center"><input id="codeIn" maxlength="4" autocomplete="off" spellcheck="false"><button class="btn hot disp" data-act="join" style="width:260px;height:96px;font-size:44px">들어가기</button></div>
       <div style="display:flex;gap:20px;align-items:center;margin-top:22px"><span style="font:700 22px var(--label)">내 이름</span><input id="nameIn" maxlength="10"></div>
     </div>
-    <div id="titleVer">M1 미리보기 · 작업 중인 판</div>
+    <div id="titleVer">미리보기 · 작업 중인 판</div>
   </section>
 
-  <section class="scr" id="s-base">
-    <div id="baseSky"></div><div id="basePines"></div><div id="baseGrass"></div>
-    <div id="hq"></div><div id="hqDoor"></div><div id="hqPole"></div><div id="hqFlag"></div>
-    <div id="hqSign" class="paper thin disp">원정대 본부</div>
-    <div id="blds"></div>
-    <div class="res paper" id="baseRes"></div>
+  <section class="scr" id="s-base" style="pointer-events:none">
+    <div id="farmCount" class="paper"><div class="n"><svg viewBox="0 0 64 64"><path d="M6 34 C6 14 58 14 58 34 C50 40 14 40 6 34Z" fill="#c8432a" stroke="#2b2118" stroke-width="3"/><circle cx="22" cy="26" r="5" fill="#f6ecd4"/><circle cx="40" cy="24" r="4" fill="#f6ecd4"/><rect x="24" y="36" width="16" height="22" rx="6" fill="#f6ecd4" stroke="#2b2118" stroke-width="3"/></svg><span id="mushNum">0</span></div><div class="r" id="mushRate"></div></div>
+    <div id="farmBuffs"></div><div id="farmPlayers"></div>
+    <div id="farmHint" class="paper thin hidden">버섯 그루터기를 눌러 버섯을 따 보세요</div>
     <div class="roomTag paper hidden" id="roomTag"></div>
-    <button class="btn wood disp menuBtn" data-act="menu">메뉴 <span class="key">Esc</span></button>
-    <div id="bPanel" class="paper hidden"></div>
-    <div id="baseHint" class="paper thin hidden"></div>
-    <button class="btn wood disp" id="boardBtn" data-act="board">성장 계획판</button>
-    <button class="btn hot disp" id="goBtn" data-act="prep">원정 출발</button>
-    <button class="btn wood disp" id="coopBtn" data-act="host">친구 부르기</button>
-    <div class="ro hidden" id="baseRo">방장이 본부를 정비하고 있어요</div>
+    <button class="btn wood disp menuBtn" data-act="menu" style="pointer-events:auto">메뉴 <span class="key">Esc</span></button>
+    <div id="shop" class="paper" style="pointer-events:auto">
+      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button></div>
+      <div id="qty"><button data-act="qty" data-q="1" class="on">1</button><button data-act="qty" data-q="10">10</button><button data-act="qty" data-q="max">최대</button></div>
+      <div id="shopList"></div>
+    </div>
+    <div id="farmBtns" style="pointer-events:auto">
+      <button class="btn hot disp" id="stageBtn" data-act="prep" data-kind="stage"></button>
+      <button class="btn wood disp" id="raidBtn" data-act="prep" data-kind="raid">레이드</button>
+      <button class="btn wood disp" data-act="board">계획판</button>
+      <button class="btn wood disp" id="coopBtn" data-act="host">친구 부르기</button>
+    </div>
+    <div id="farmRo" class="hidden">친구의 농장이에요. 함께 누르고 함께 키워요</div>
   </section>
 
   <section class="scr" id="s-prep">
     <div id="prepBg"></div>
     <div id="prepTitle" class="disp">원정 준비</div>
-    <div id="prepSub">자리를 누른 다음 오른쪽에서 영웅을 고르면 바뀝니다. 앞줄 둘이 적의 공격을 받습니다.</div>
+    <div id="prepSub"></div>
     <div id="form"></div>
     <div id="roster"></div>
-    <button class="btn wood disp" id="backBtn" data-act="base">본부로</button>
+    <button class="btn wood disp" id="backBtn" data-act="base">농장으로</button>
     <div id="prepNote"></div>
     <button class="btn hot disp" id="startBtn" data-act="start">출발</button>
   </section>
 
-  <section class="scr" id="s-battle">
-    <div id="hLantern" class="paper"><svg class="lamp" viewBox="0 0 46 60"><rect x="16" y="0" width="14" height="8" fill="#2b2118"/><rect x="6" y="8" width="34" height="40" fill="#e8b03a"/><rect x="14" y="16" width="18" height="24" fill="#fff3c4"/><rect x="2" y="46" width="42" height="12" fill="#8a5c3a"/></svg><b>랜턴</b><div class="bar" id="lanBar"><i></i></div><span id="lanTxt"></span></div>
-    <div id="hTrack" class="wood"></div>
-    <div id="hSec"></div>
-    <div id="hMult" class="paper"><span>보상 배율</span><b id="multTxt">×1.0</b></div>
-    <button class="btn wood disp" id="retBtn" data-act="retreat">귀환 <span class="key">R</span></button>
-    <div id="hSup"></div>
+  <section class="scr" id="s-battle" style="pointer-events:none">
+    <div id="hLantern" class="paper"><svg class="lamp" viewBox="0 0 46 60"><rect x="16" y="0" width="14" height="8" fill="#2b2118"/><rect x="6" y="8" width="34" height="40" fill="#e8b03a"/><rect x="14" y="16" width="18" height="24" fill="#fff3c4"/><rect x="2" y="46" width="42" height="12" fill="#8a5c3a"/></svg><b id="lanTxt">랜턴</b><div id="lanPips"></div></div>
+    <div id="hStage" class="wood"><b></b><span></span></div>
+    <div id="hRaid" class="hidden"><i></i><span></span></div>
+    <div id="hPhase" class="paper"></div>
+    <div id="aimHint" class="hidden"></div>
     <div id="hBottom"></div>
-    <img id="myFace" alt=""><div id="myName" class="disp"></div><div id="myCls"></div><div class="bar" id="myHp"><i></i></div><div id="myState"></div>
-    <div id="skills"></div>
-    <div id="mates"></div>
-    <div id="hLoot" class="paper thin"></div>
+    <div id="party" style="pointer-events:auto"></div>
+    <div id="acts" style="pointer-events:auto"></div>
+    <button class="btn hot disp" id="endBtn" data-act="endTurn" style="pointer-events:auto">턴 끝 <span class="key">Space</span></button>
+    <button id="autoBtn" data-act="auto" style="pointer-events:auto">자동 전투 꺼짐 (A)</button>
     <div id="banner"><b></b><span></span></div>
   </section>
 
@@ -335,13 +331,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
     <div id="brdBg"></div><div id="cork"></div>
     <div id="brdNodes"></div>
     <div id="brdSide" class="paper"></div>
-    <button class="btn wood disp" id="brdBack" data-act="base">본부로</button>
-  </section>
-
-  <section class="scr" id="vote" style="z-index:20">
-    <div id="voteTitle" class="disp"></div><div id="voteSub"></div>
-    <div id="voteOpts"></div>
-    <div class="bar" id="voteTime"><i></i></div>
+    <button class="btn wood disp" id="brdBack" data-act="base">농장으로</button>
   </section>
 
   <div class="ov" id="ov-menu"><div class="sheet paper"><h2>잠시 멈춤</h2>
@@ -352,7 +342,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
     <div class="setRow"><span>효과음</span><input type="range" id="volIn" min="0" max="100"></div>
     <div class="setRow"><span>화면 흔들림</span><button class="tog" id="shakeTog" data-act="shake"></button></div>
     <div class="setRow"><span>전체 화면 <span class="key">F</span></span><button class="tog" id="fsTog" data-act="fs"></button></div>
-    <p style="font-size:19px;color:var(--muted)">손길 클릭 · 스킬 1 2 3 · 귀환 R · 메뉴 Esc</p>
+    <p style="font-size:19px;color:var(--muted)">행동 1 2 3 4 · 영웅 바꾸기 Tab · 턴 끝 Space · 자동 A · 메뉴 Esc</p>
     <button class="btn hot disp" data-act="closeOv">닫기</button></div></div>
   <div class="ov" id="ov-msg"><div class="sheet paper" id="msgSheet"></div></div>
 

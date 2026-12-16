@@ -1,352 +1,327 @@
-/* 덩굴 너머 · 규칙 (M1)
+/* 덩굴 너머 · 규칙 (M1.5: 버섯 농장 클리커 + 턴제 스테이지 + 레이드)
    브라우저(window.RULES)와 node 시뮬레이터가 같은 파일을 쓴다. 화면·소리·네트워크는 모른다. */
 (function (root) {
   'use strict';
-  const TICK = 0.1;
+  const rand = () => Math.random();
 
-  /* ---------- 영웅 (직업) ---------- */
+  /* ================= 농장 (클리커 · 인크리멘탈) ================= */
+  // kind 'm' 버섯밭, 'a' 소동물
+  const GENS = [
+    { id: 'pot', name: '송이 화분', kind: 'm', cost: 15, rate: 0.2, desc: '창가에 둔 작은 화분' },
+    { id: 'squirrel', name: '다람쥐', kind: 'a', cost: 120, rate: 1.3, desc: '볼주머니 가득 버섯을 나른다' },
+    { id: 'log', name: '느타리 통나무', kind: 'm', cost: 1400, rate: 9, desc: '촉촉한 통나무에 느타리가 층층이' },
+    { id: 'hedgehog', name: '고슴도치', kind: 'a', cost: 16000, rate: 58, desc: '가시에 버섯을 꽂아 온다' },
+    { id: 'shelf', name: '표고 선반', kind: 'm', cost: 2.1e5, rate: 360, desc: '그늘진 선반마다 표고가 빼곡' },
+    { id: 'mole', name: '두더지', kind: 'a', cost: 3e6, rate: 2300, desc: '땅속 깊은 곳의 송로를 캔다' },
+    { id: 'house', name: '달버섯 온실', kind: 'm', cost: 4.6e7, rate: 15500, desc: '달빛을 먹고 자라는 귀한 버섯' },
+    { id: 'raccoon', name: '너구리 행상', kind: 'a', cost: 7.5e8, rate: 110000, desc: '먼 마을의 버섯을 수레째 실어 온다' },
+  ];
+  const GROW = 1.15, TIER_AT = [10, 25, 50, 100], TIER_COST = [10, 80, 1500, 1e6];
+  const UPGRADES = [];
+  GENS.forEach((g, i) => TIER_AT.forEach((n, k) => UPGRADES.push({ id: `g${i}_${k}`, kind: 'tier', g: i, icon: g.id, name: `${g.name} ${['돌보기', '단골 간식', '좋은 흙과 집', '이름 붙이기'][k]}`, desc: `${g.name}의 수확 2배`, cost: g.cost * TIER_COST[k], req: S => S.gens[i] >= n })));
+  [[100, '손바닥 장갑'], [1500, '수확 바구니'], [3e4, '버섯 칼'], [8e5, '튼튼한 손수레'], [3e7, '수확의 노래'], [1e9, '황금 바구니']]
+    .forEach(([c, n], k) => UPGRADES.push({ id: `c${k}`, kind: 'click', icon: 'hand', name: n, desc: '누르기 수확 2배', cost: c, req: S => S.total >= c * 0.4 }));
+  [[3e4, 1], [1e6, 1], [3e7, 2], [1e9, 2]]
+    .forEach(([c, p], k) => UPGRADES.push({ id: `r${k}`, kind: 'res', pct: p, icon: 'note', name: `포자 바람 ${k + 1}`, desc: `누를 때마다 초당 수확의 ${p}%를 더 받음`, cost: c, req: S => S.total >= c * 0.4 }));
+  const UPG = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
+  const CRIT_P = 0.06, CRIT_X = 7, CHORUS_WINDOW = 2000, PET_CD = 12000;
+
+  /* ================= 영웅 (턴제) ================= */
+  // ap: 드는 행동력, cd: 다시 쓰기까지 턴, tg: 대상 (foe 적 / ally 동료 / down 쓰러진 동료 / none)
   const HEROES = {
-    hipsel: { name: '히프셀', cls: '방패지기', role: '수호', row: 'front', hp: 230, atk: 9, spd: 1.3, melee: true, skills: [
-      { id: 'taunt', name: '도발', cd: 14, desc: '6초 동안 적의 공격을 끌어오고 받는 피해를 절반으로 줄인다' },
-      { id: 'bash', name: '방패 밀치기', cd: 10, desc: '앞의 적 셋을 밀쳐 1.5초 기절시킨다' },
-      { id: 'endure', name: '버티기', cd: 30, desc: '체력을 40% 회복하고 5초 동안 피해를 80% 줄인다' }] },
-    hanato: { name: '하나토', cls: '검객', role: '타격', row: 'front', hp: 135, atk: 15, spd: 0.8, melee: true, skills: [
-      { id: 'flurry', name: '연속 베기', cd: 8, desc: '가장 가까운 적을 다섯 번 벤다' },
-      { id: 'cutvine', name: '덩굴 끊기', cd: 12, desc: '동료를 묶은 덩굴을 모두 끊고 앞의 적들을 벤다' },
-      { id: 'duel', name: '결투 선언', cd: 25, desc: '8초 동안 공격 속도가 2배가 된다' }] },
-    luna: { name: '루나', cls: '그림자발', role: '타격', row: 'front', hp: 105, atk: 11, spd: 0.6, melee: true, reach: true, skills: [
-      { id: 'vital', name: '급소 찌르기', cd: 7, desc: '가장 약해진 적을 찌른다. 체력이 절반 아래면 피해 2배' },
-      { id: 'dust', name: '날개 가루', cd: 16, desc: '날아오는 그물을 모두 없애고 멀리 있는 적을 3초 기절시킨다' },
-      { id: 'dance', name: '그림자 춤', cd: 22, desc: '6초 동안 치명타 확률이 40% 오른다' }] },
-    annaeyang: { name: '안내양', cls: '약초사', role: '지원', row: 'back', hp: 110, atk: 7, spd: 1.2, melee: false, skills: [
-      { id: 'poultice', name: '약초 찜질', cd: 6, desc: '가장 다친 동료의 체력을 35% 회복한다' },
-      { id: 'bell', name: '방울 소리', cd: 18, desc: '모두의 체력을 20% 회복하고 묶임과 둔화를 푼다' },
-      { id: 'wake', name: '깨우기', cd: 40, desc: '쓰러진 동료를 모두 일으킨다. 없으면 모두 15% 회복' }] },
-    meril: { name: '메릴', cls: '주술사', role: '제어', row: 'back', hp: 95, atk: 10, spd: 1.4, melee: false, skills: [
-      { id: 'tide', name: '달빛 파도', cd: 9, desc: '모든 적에게 피해를 준다' },
-      { id: 'mist', name: '물안개', cd: 15, desc: '5초 동안 모든 적을 느리게 만든다' },
-      { id: 'fullmoon', name: '보름달', cd: 35, desc: '6초 동안 모든 동료의 공격력이 50% 오른다' }] },
+    hipsel: { name: '히프셀', cls: '방패지기', role: '수호', row: 'front', hp: 62, atk: 6, melee: true, skills: [
+      { id: 'taunt', name: '도발', ap: 1, cd: 3, tg: 'none', desc: '이번 적 턴에 모든 적이 나를 노리고, 받는 피해가 절반이 된다' },
+      { id: 'bash', name: '방패 밀치기', ap: 2, cd: 2, tg: 'foe', desc: '공격력 2배 피해를 주고 기절시켜 다음 행동을 막는다 (보스는 기절하지 않음)' },
+      { id: 'endure', name: '버티기', ap: 2, cd: 4, tg: 'none', desc: '체력을 40% 회복하고 이번 적 턴에 받는 피해를 80% 줄인다' }] },
+    hanato: { name: '하나토', cls: '검객', role: '타격', row: 'front', hp: 42, atk: 9, melee: true, skills: [
+      { id: 'flurry', name: '연속 베기', ap: 2, cd: 1, tg: 'foe', desc: '공격력의 80%로 세 번 벤다' },
+      { id: 'cutvine', name: '덩굴 끊기', ap: 1, cd: 2, tg: 'none', desc: '동료의 묶임을 모두 풀고 앞의 적 둘을 벤다' },
+      { id: 'duel', name: '결투 선언', ap: 0, cd: 4, tg: 'none', desc: '행동력을 2 얻는다' }] },
+    luna: { name: '루나', cls: '그림자발', role: '타격', row: 'front', hp: 34, atk: 7, melee: true, reach: true, skills: [
+      { id: 'vital', name: '급소 찌르기', ap: 2, cd: 1, tg: 'foe', desc: '공격력 3배 피해. 대상의 체력이 절반 아래면 2배 더' },
+      { id: 'dust', name: '날개 가루', ap: 1, cd: 3, tg: 'none', desc: '뒤에서 쏘는 적을 모두 기절시키고 동료의 둔화를 푼다' },
+      { id: 'dance', name: '그림자 춤', ap: 1, cd: 4, tg: 'none', desc: '2턴 동안 치명타 +40%, 다음에 받는 공격 한 번을 피한다' }] },
+    annaeyang: { name: '안내양', cls: '약초사', role: '지원', row: 'back', hp: 36, atk: 4, melee: false, skills: [
+      { id: 'poultice', name: '약초 찜질', ap: 1, cd: 0, tg: 'ally', desc: '동료 한 명의 체력을 30% 회복한다' },
+      { id: 'bell', name: '방울 소리', ap: 2, cd: 3, tg: 'none', desc: '모두의 체력을 20% 회복하고 묶임과 둔화를 푼다' },
+      { id: 'wake', name: '깨우기', ap: 3, cd: 5, tg: 'down', desc: '쓰러진 동료를 체력 절반으로 일으킨다' }] },
+    meril: { name: '메릴', cls: '주술사', role: '제어', row: 'back', hp: 32, atk: 6, melee: false, skills: [
+      { id: 'tide', name: '달빛 파도', ap: 2, cd: 1, tg: 'none', desc: '모든 적에게 공격력의 120% 피해' },
+      { id: 'mist', name: '물안개', ap: 1, cd: 3, tg: 'none', desc: '모든 적의 이번 공격 피해를 40% 줄인다' },
+      { id: 'fullmoon', name: '보름달', ap: 2, cd: 5, tg: 'none', desc: '2턴 동안 모든 동료의 피해 +40%' }] },
   };
-  const HERO_IDS = Object.keys(HEROES);
-  const DEFAULT_PARTY = ['annaeyang', 'meril', 'hipsel', 'hanato']; // 뒷줄 0·1, 앞줄 2·3
-  const SLOT_X = [300, 470, 700, 860];
-  const xpNeed = lv => Math.floor(30 * 1.5 ** (lv - 1));
-  const lvMult = lv => 1 + 0.1 * (lv - 1);
+  const HERO_IDS = Object.keys(HEROES), DEFAULT_PARTY = ['annaeyang', 'meril', 'hipsel', 'hanato'];
+  const LV_GROW = 1.12, lvMult = lv => LV_GROW ** (lv - 1), lvCost = lv => Math.floor(30 * 1.55 ** (lv - 1));
+  const AP = 3;
 
-  /* ---------- 적 ---------- */
+  /* ================= 적 ================= */
   const FOES = {
-    ghost: { name: '유령 꼬마', hp: 30, atk: 4, spd: 1.2, coins: 3, xp: 2 },
-    willow: { name: '버드나무 난쟁이', hp: 95, atk: 7, spd: 1.6, coins: 8, xp: 5, vine: 9 },
-    spider: { name: '거미 골렘', hp: 75, atk: 14, spd: 3.5, coins: 9, xp: 6, ranged: true },
-    knot: { name: '옹이 거인', hp: 2400, atk: 17, spd: 2, coins: 150, xp: 40, boss: true },
+    ghost: { name: '유령 꼬마', hp: 14, atk: 3 },
+    willow: { name: '버드나무 난쟁이', hp: 34, atk: 5, pat: ['atk', 'vine'] },
+    spider: { name: '거미 골렘', hp: 26, atk: 7, ranged: true, pat: ['aim', 'web'] },
+    thistle: { name: '시슬라', hp: 40, atk: 5, thorn: 0.5 },
+    knot: { name: '옹이 거인', hp: 170, atk: 8, boss: true, pat: ['smash', 'slam', 'guard'] },
+    ivy: { name: '아이비른', hp: 260, atk: 8, boss: true, raid: true, pat: ['bind', 'drain', 'slam'] },
   };
-  const WAVES = [ // 구간 하나의 웨이브 9개 (그다음 보스)
-    ['ghost', 'ghost', 'ghost'],
-    ['ghost', 'ghost', 'ghost', 'ghost'],
-    ['ghost', 'ghost', 'willow', 'ghost'],
-    ['willow', 'ghost', 'ghost', 'willow', 'ghost'],
-    ['spider', 'ghost', 'ghost', 'ghost', 'ghost'],
-    ['willow', 'spider', 'ghost', 'ghost', 'ghost'],
-    ['ghost', 'ghost', 'ghost', 'ghost', 'willow', 'spider', 'ghost'],
-    ['willow', 'willow', 'spider', 'ghost', 'ghost', 'ghost'],
-    ['spider', 'willow', 'ghost', 'ghost', 'spider', 'willow', 'ghost', 'ghost'],
-  ];
-  const REST_AFTER = 4;          // 웨이브 4개 뒤 야영 쉼터
-  const secHp = s => 2 ** s, secAtk = s => 1.5 ** s, secCoin = s => 1.6 ** s;
+  const INTENT = { atk: '공격', vine: '덩굴 묶기', aim: '조준 중', web: '그물 발사', smash: '강타', slam: '내려찍기', guard: '방패 올리기', bind: '덩굴 감기', drain: '기운 빨기', stun: '기절' };
+  const sHp = n => 1.25 * 1.55 ** (n - 1), sAtk = n => 1.1 * 1.42 ** (n - 1);
+  const REGIONS = ['덩굴 오솔길', '안개 늪', '이끼 협곡', '포자 숲', '아이비른의 정원'];
+  const regionOf = n => REGIONS[Math.floor((n - 1) / 10) % REGIONS.length];
+  function stageFoes(n) {
+    if (n % 5 === 0) return n >= 10 ? ['knot', 'ghost', 'ghost'] : ['knot'];
+    const pool = ['ghost']; if (n >= 2) pool.push('willow'); if (n >= 4) pool.push('spider'); if (n >= 7) pool.push('thistle');
+    const cnt = Math.min(5, 2 + Math.floor(n / 3)), out = [];
+    for (let i = 0; i < cnt; i++) out.push(i === 0 && n >= 2 ? pool[pool.length - 1] : pool[(n * 7 + i * 3) % pool.length]);
+    return out;
+  }
+  const raidScale = lv => 4 + 5 * lv;                    // 레이드 Lv에 맞는 스테이지 세기
+  const raidHp = lv => Math.round(FOES.ivy.hp * sHp(raidScale(lv)) * 4);
 
-  /* ---------- 쉼터 보급 ---------- */
-  const SUPPLIES = [
-    { id: 'touch', name: '손길 장갑', desc: '손길 피해 +40%' },
-    { id: 'oil', name: '등잔 기름', desc: '랜턴을 30% 채운다' },
-    { id: 'whet', name: '숫돌', desc: '영웅 공격력 +25%' },
-    { id: 'tea', name: '박하 차', desc: '스킬 대기 시간 −20%' },
-    { id: 'bane', name: '옹이 송곳', desc: '보스에게 주는 피해 +30%' },
-    { id: 'stew', name: '따끈한 스튜', desc: '모두 일어나고 체력을 60% 회복한다' },
-  ];
-  const SUP = Object.fromEntries(SUPPLIES.map(s => [s.id, s]));
-
-  /* ---------- 본부 ---------- */
-  const BUILDINGS = {
-    lantern: { name: '등불 공방', coin: 60, thread: 6, grow: 1.7, eff: lv => `랜턴 +${lv * 10}초` },
-    market: { name: '엽전 장터', coin: 40, thread: 0, grow: 1.6, eff: lv => `엽전 초당 ${fmt(marketRate(lv))}` },
-    loom: { name: '실 잣는 집', coin: 80, thread: 0, grow: 1.6, eff: lv => `실타래 초당 ${fmt(loomRate(lv))}` },
-  };
-  const BUILD_MAX = 20;
-  const marketRate = lv => lv ? 0.5 * lv * 1.15 ** lv : 0;
-  const loomRate = lv => lv ? 0.06 * lv * 1.15 ** lv : 0;
-  function buildCost(id, lv) { const b = BUILDINGS[id]; return { coins: Math.floor(b.coin * b.grow ** lv), thread: lv ? Math.floor(b.thread * b.grow ** lv) : 0 } }
-
+  /* ================= 계획판 ================= */
   const NODES = [
-    { id: 'a1', col: 0, row: 0, name: '손길 피해 +20%', cost: 1 }, { id: 'a2', col: 0, row: 1, name: '치명타 +6%', cost: 2 }, { id: 'a3', col: 0, row: 2, name: '스킬 피해 +30%', cost: 3 },
-    { id: 's1', col: 1, row: 0, name: '랜턴 +15초', cost: 1 }, { id: 's2', col: 1, row: 1, name: '영웅 체력 +20%', cost: 2 }, { id: 's3', col: 1, row: 2, name: '쉼터 보급 4택', cost: 3 },
-    { id: 'g1', col: 2, row: 0, name: '엽전 +25%', cost: 1 }, { id: 'g2', col: 2, row: 1, name: '실타래 +25%', cost: 2 }, { id: 'g3', col: 2, row: 2, name: '방치 생산 +50%', cost: 3 },
-    { id: 'c1', col: 3, row: 0, name: '동시 손길 +10%', cost: 1 }, { id: 'c2', col: 3, row: 1, name: 'AI 동료 판단 빠르게', cost: 2 }, { id: 'c3', col: 3, row: 2, name: '함께한 사람당 보상 +10%', cost: 3 },
+    { id: 'a1', col: 0, row: 0, name: '기본 공격 +25%', cost: 1 }, { id: 'a2', col: 0, row: 1, name: '치명타 +6%', cost: 2 }, { id: 'a3', col: 0, row: 2, name: '스킬 피해 +30%', cost: 3 },
+    { id: 's1', col: 1, row: 0, name: '랜턴 +2턴', cost: 1 }, { id: 's2', col: 1, row: 1, name: '영웅 체력 +20%', cost: 2 }, { id: 's3', col: 1, row: 2, name: '첫 턴 행동력 +1', cost: 3 },
+    { id: 'g1', col: 2, row: 0, name: '버섯 수확 +25%', cost: 1 }, { id: 'g2', col: 2, row: 1, name: '누르기 수확 +50%', cost: 2 }, { id: 'g3', col: 2, row: 2, name: '쉬는 동안에도 온전히 수확', cost: 3 },
+    { id: 'c1', col: 3, row: 0, name: '협공 피해 +10%', cost: 1 }, { id: 'c2', col: 3, row: 1, name: '합창 보너스 +15%', cost: 2 }, { id: 'c3', col: 3, row: 2, name: '레이드 피해 +25%', cost: 3 },
   ];
-  const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
-  const NODE_COLS = ['공격', '생존', '채집', '협동'];
+  const NODE = Object.fromEntries(NODES.map(n => [n.id, n])), NODE_COLS = ['공격', '생존', '농장', '협동'];
   const has = (S, id) => S.nodes.includes(id);
   function nodeOpen(S, id) { const n = NODE[id]; if (has(S, id)) return false; if (n.row === 0) return true; return has(S, NODES.find(m => m.col === n.col && m.row === n.row - 1).id) }
 
-  /* ---------- 저장본 ---------- */
+  /* ================= 저장본 ================= */
   function fresh(now) {
-    return { v: 2, coins: 0, thread: 0, medals: 0, ribbons: 0, build: { lantern: 0, market: 0, loom: 0 }, nodes: [],
-      heroes: Object.fromEntries(HERO_IDS.map(h => [h, { lv: 1, xp: 0 }])), party: DEFAULT_PARTY.slice(),
-      best: { sec: 0, wave: 0 }, stats: { runs: 0, kills: 0, bosses: 0, touches: 0, started: now }, saved: now, tut: 0 };
+    return { v: 3, mush: 0, total: 0, medals: 0, gens: GENS.map(() => 0), upg: [], nodes: [], heroes: Object.fromEntries(HERO_IDS.map(h => [h, { lv: 1 }])), party: DEFAULT_PARTY.slice(),
+      stage: 0, raid: { lv: 0, hp: raidHp(0) }, gold: null, nextGold: now + 50000, clickUntil: 0, prodUntil: 0, pets: {},
+      stats: { clicks: 0, golds: 0, pets: 0, wins: 0, started: now }, saved: now };
   }
   function fix(S, now) {
-    const F = fresh(now);
-    for (const k in F) if (S[k] === undefined) S[k] = F[k];
-    S.build = Object.assign(F.build, S.build); S.heroes = Object.assign(F.heroes, S.heroes);
-    S.nodes = (S.nodes || []).filter(id => NODE[id]);
+    if (!S || S.v !== 3) return fresh(now);
+    const F = fresh(now); for (const k in F) if (S[k] === undefined) S[k] = F[k];
+    while (S.gens.length < GENS.length) S.gens.push(0);
+    S.upg = (S.upg || []).filter(id => UPG[id]); S.nodes = (S.nodes || []).filter(id => NODE[id]);
+    S.heroes = Object.assign(F.heroes, S.heroes); S.stats = Object.assign(F.stats, S.stats); S.raid = Object.assign(F.raid, S.raid);
     if (!Array.isArray(S.party) || S.party.length !== 4 || S.party.some(h => !HEROES[h]) || new Set(S.party).size !== 4) S.party = DEFAULT_PARTY.slice();
-    S.best = Object.assign(F.best, S.best); S.stats = Object.assign(F.stats, S.stats);
-    ['coins', 'thread', 'medals'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 });
+    ['mush', 'total', 'medals', 'stage'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 });
+    S.gold = null; if (S.nextGold < now) S.nextGold = now + 20000 + rand() * 30000;
     return S;
   }
-  const lanternMax = S => 75 + 10 * S.build.lantern + (has(S, 's1') ? 15 : 0);
-  const idleMult = S => has(S, 'g3') ? 1.5 : 1;
-  function idleRates(S) { return { coins: marketRate(S.build.market) * idleMult(S), thread: loomRate(S.build.loom) * idleMult(S) } }
-  function idleTick(S, dt) { const r = idleRates(S); S.coins += r.coins * dt; S.thread += r.thread * dt }
-  function offline(S, now) {
-    const sec = Math.min(8 * 3600, Math.max(0, (now - (S.saved || now)) / 1000)); if (sec < 60) return null;
-    const r = idleRates(S), g = { sec, coins: r.coins * sec * 0.5, thread: r.thread * sec * 0.5 };
-    S.coins += g.coins; S.thread += g.thread; return (g.coins + g.thread) > 0 ? g : null;
+  const hasU = (S, id) => S.upg.includes(id);
+  const countU = (S, kind) => S.upg.reduce((n, id) => n + (UPG[id].kind === kind ? 1 : 0), 0);
+  const stageMult = S => 1.08 ** S.stage, raidMult = S => 1.3 ** S.raid.lv;
+  const globalMult = S => stageMult(S) * raidMult(S) * (has(S, 'g1') ? 1.25 : 1);
+  const genMult = (S, i) => 2 ** TIER_AT.reduce((n, _, k) => n + (hasU(S, `g${i}_${k}`) ? 1 : 0), 0);
+  const genRate = (S, i) => GENS[i].rate * genMult(S, i) * globalMult(S);
+  function baseMps(S) { let s = 0; for (let i = 0; i < GENS.length; i++) s += S.gens[i] * genRate(S, i); return s }
+  const mps = (S, now) => baseMps(S) * (S.prodUntil > now ? 5 : 1);
+  const resPct = S => S.upg.reduce((s, id) => s + (UPG[id].kind === 'res' ? UPG[id].pct : 0), 0) / 100;
+  const chorusMult = (S, n) => 1 + (0.25 + (has(S, 'c2') ? 0.15 : 0)) * Math.max(0, n - 1);
+  function clickValue(S, now, n) { return ((2 ** countU(S, 'click')) * globalMult(S) * (has(S, 'g2') ? 1.5 : 1) + baseMps(S) * resPct(S)) * chorusMult(S, n || 1) * (S.clickUntil > now ? 10 : 1) }
+  function earn(S, x) { S.mush += x; S.total += x }
+  function farmTick(S, now, dt) {
+    if (dt > 0) earn(S, mps(S, now) * dt);
+    if (S.gold && S.gold.until <= now) S.gold = null;
+    if (!S.gold && now >= S.nextGold) { S.gold = { id: Math.floor(rand() * 1e9), x: 0.2 + rand() * 0.6, y: 0.55 + rand() * 0.25, until: now + 12000 }; S.nextGold = now + 70000 + rand() * 70000; return 'gold' }
+    return null;
   }
-  function build(S, id) {
-    if (!BUILDINGS[id]) return '없는 건물이에요'; const lv = S.build[id]; if (lv >= BUILD_MAX) return '더 올릴 수 없어요';
-    const c = buildCost(id, lv); if (S.coins < c.coins || S.thread < c.thread) return '재료가 모자라요';
-    S.coins -= c.coins; S.thread -= c.thread; S.build[id]++; return { lv: lv + 1 };
+  function clicks(S, now, n, c, chorusN) { const v = clickValue(S, now, chorusN), got = v * (n - c) + v * CRIT_X * c; earn(S, got); S.stats.clicks += n; return got }
+  const genCost = (i, own, q) => { const c = GENS[i].cost * GROW ** own; return q === 1 ? c : c * (GROW ** q - 1) / (GROW - 1) };
+  function maxBuy(i, own, money) { const c = GENS[i].cost * GROW ** own; return money < c ? 0 : Math.max(1, Math.floor(Math.log(money * (GROW - 1) / c + 1) / Math.log(GROW))) }
+  function buyGen(S, i, q) {
+    if (!(i >= 0 && i < GENS.length)) return '없는 것이에요'; q = q === 'max' ? maxBuy(i, S.gens[i], S.mush) : Math.max(1, Math.min(1000, q | 0));
+    if (!q) return '버섯이 모자라요'; const c = genCost(i, S.gens[i], q); if (S.mush < c) return '버섯이 모자라요';
+    S.mush -= c; S.gens[i] += q; return { q };
   }
-  function openNode(S, id) {
-    if (!NODE[id] || !nodeOpen(S, id)) return '아직 열 수 없어요'; if (S.medals < NODE[id].cost) return '원정 훈장이 모자라요';
-    S.medals -= NODE[id].cost; S.nodes.push(id); return { id };
+  function buyUpg(S, id) { const u = UPG[id]; if (!u || hasU(S, id)) return '이미 샀어요'; if (!u.req(S)) return '아직 열리지 않았어요'; if (S.mush < u.cost) return '버섯이 모자라요'; S.mush -= u.cost; S.upg.push(id); return { u } }
+  function lvHero(S, id) { const H = S.heroes[id]; if (!H) return '없는 영웅이에요'; const c = lvCost(H.lv); if (S.mush < c) return '버섯이 모자라요'; S.mush -= c; H.lv++; return { lv: H.lv } }
+  function pet(S, now, i) { if (!(S.gens[i] > 0) || GENS[i].kind !== 'a') return null; if ((S.pets[i] || 0) > now) return null; S.pets[i] = now + PET_CD; const got = Math.max(clickValue(S, now, 1) * 8, genRate(S, i) * S.gens[i] * 6); earn(S, got); S.stats.pets++; return { got } }
+  function pickGold(S, now, id) {
+    if (!S.gold || S.gold.id !== id) return null; S.gold = null; S.stats.golds++;
+    const k = Math.floor(rand() * 3);
+    if (k === 0) { const amt = Math.max(baseMps(S) * 120, clickValue(S, now, 1) * 40, 25); earn(S, amt); return { name: '송로 대풍년', amt } }
+    if (k === 1) { S.clickUntil = now + 12000; return { name: '신들린 손놀림', desc: '12초 동안 누르기 ×10' } }
+    S.prodUntil = now + 30000; return { name: '버섯 잔치', desc: '30초 동안 수확 ×5' };
   }
-  function setParty(S, slot, hero) {
-    if (!HEROES[hero] || !(slot >= 0 && slot < 4)) return '잘못된 자리예요';
-    const cur = S.party.indexOf(hero); if (cur >= 0) S.party[cur] = S.party[slot]; S.party[slot] = hero; return true;
-  }
+  function offline(S, now) { const sec = Math.min(8 * 3600, Math.max(0, (now - (S.saved || now)) / 1000)); if (sec < 60) return null; const amt = baseMps(S) * sec * (has(S, 'g3') ? 1 : 0.5); if (amt > 0) earn(S, amt); return amt > 0 ? { sec, amt } : null }
+  function openNode(S, id) { if (!NODE[id] || !nodeOpen(S, id)) return '아직 열 수 없어요'; if (S.medals < NODE[id].cost) return '훈장이 모자라요'; S.medals -= NODE[id].cost; S.nodes.push(id); return { id } }
+  function setParty(S, slot, hero) { if (!HEROES[hero] || !(slot >= 0 && slot < 4)) return '잘못된 자리예요'; const cur = S.party.indexOf(hero); if (cur >= 0) S.party[cur] = S.party[slot]; S.party[slot] = hero; return true }
+  const lanternMax = (S, kind) => (kind === 'raid' ? 8 : 10) + (has(S, 's1') ? 2 : 0);
+  const raidOpen = S => S.stage >= 5;
 
-  /* ---------- 원정 ---------- */
-  function startRun(S, owners, rng) {
-    const B = { t: 0, sec: 0, wave: 0, phase: 'fight', lantern: lanternMax(S), lmax: lanternMax(S), mult: 1, heroes: [], foes: [], objs: [], q: [], qT: 0,
-      loot: { coins: 0, thread: 0, medals: 0 }, sloot: { coins: 0, thread: 0 }, sup: {}, vote: null, ev: [], nid: 1, kills: 0, bosses: 0, humans: 1, gap: 1.2,
-      mod: { touch: has(S, 'a1') ? 1.2 : 1, crit: 0.05 + (has(S, 'a2') ? 0.06 : 0), skill: has(S, 'a3') ? 1.3 : 1, hp: has(S, 's2') ? 1.2 : 1, sup4: has(S, 's3'),
-        coin: has(S, 'g1') ? 1.25 : 1, thread: has(S, 'g2') ? 1.25 : 1, sync: 0.25 + (has(S, 'c1') ? 0.1 : 0), ai: has(S, 'c2') ? 0.5 : 1, chorus: has(S, 'c3') ? 0.1 : 0 },
-      xp: 0, end: null, touchAt: {}, rnd: 0 };
-    S.party.forEach((id, slot) => {
-      const H = HEROES[id], lv = S.heroes[id].lv, mhp = Math.round(H.hp * lvMult(lv) * B.mod.hp);
-      B.heroes.push({ id, slot, lv, hp: mhp, mhp, at: H.spd * (0.5 + slot * 0.1), cd: [2, 4, 8], down: 0, bound: 0, slow: 0, buf: {}, owner: (owners && owners[id]) || null, ai: 1 + slot * 0.4 });
-    });
-    queueWave(B); return B;
+  /* ================= 턴제 전투 ================= */
+  function startBattle(S, kind, owners, hostCid) {
+    const n = kind === 'raid' ? raidScale(S.raid.lv) : S.stage + 1;
+    const B = { kind, n, lv: S.raid.lv, turn: 1, phase: 'party', lantern: lanternMax(S, kind), lmax: lanternMax(S, kind), heroes: [], foes: [], q: [], ev: [], nid: 1, ei: 0, dealt: 0, end: null, auto: {},
+      mod: { basic: has(S, 'a1') ? 1.25 : 1, crit: 0.05 + (has(S, 'a2') ? 0.06 : 0), skill: has(S, 'a3') ? 1.3 : 1, flank: 0.15 + (has(S, 'c1') ? 0.1 : 0), raid: has(S, 'c3') ? 1.25 : 1 } };
+    S.party.forEach((id, slot) => { const H = HEROES[id], lv = S.heroes[id].lv, mhp = Math.round(H.hp * lvMult(lv) * (has(S, 's2') ? 1.2 : 1));
+      B.heroes.push({ id, slot, lv, hp: mhp, mhp, atk: H.atk * lvMult(lv), ap: AP + (has(S, 's3') ? 1 : 0), cd: [0, 0, 0], down: 0, bind: 0, slow: 0, buf: {}, owner: (owners && owners[id]) || hostCid || null, done: false }) });
+    const list = kind === 'raid' ? ['ivy'] : stageFoes(n);
+    list.forEach(t => B.foes.length < 5 ? spawn(B, t, S) : B.q.push(t));
+    plan(B); B.ev.push({ k: 'start' });
+    return B;
   }
-  const rand = () => Math.random();
-  function queueWave(B) { B.q = WAVES[B.wave].slice(); B.qT = 0.6; B.ev.push({ k: 'wave', n: B.wave + 1, sec: B.sec }) }
-  function spawn(B, type) {
-    const F = FOES[type], w = 1 + 0.08 * B.wave;
-    const mhp = Math.round(F.hp * secHp(B.sec) * (F.boss ? 1 : w));
-    const e = { id: B.nid++, type, x: 2010, hp: mhp, mhp, at: F.spd * 0.6, stun: 0, slow: 0, sp: F.vine || 0, y: Math.floor(rand() * 3), hitBy: {} };
-    if (F.boss) { e.shield = 5; e.weak = 0 }
+  function spawn(B, type, S) {
+    const F = FOES[type], e = { id: B.nid++, type, mhp: Math.round(F.hp * sHp(B.n) * (F.raid ? 4 : 1)), atk: F.atk * sAtk(B.n), stun: 0, weak: 0, pat: 0, hitBy: {}, intent: null };
+    e.hp = F.raid && S ? Math.min(e.mhp, Math.max(1, Math.round(S.raid.hp))) : e.mhp; if (F.raid) e.mhp = raidHp(B.lv);
     B.foes.push(e); return e;
   }
   const alive = B => B.heroes.filter(h => !h.down);
-  function atkOf(B, h) { return HEROES[h.id].atk * lvMult(h.lv) * (B.sup.whet ? 1.25 : 1) * (h.buf.moon > B.t ? 1.5 : 1) }
-  function critOf(B, h) { return B.mod.crit + (h && h.buf.dance > B.t ? 0.4 : 0) }
-  function hurt(B, e, dmg, src, opt) {
-    if (e.hp <= 0) return 0;
-    const F = FOES[e.type]; opt = opt || {};
-    let crit = rand() < (opt.crit === undefined ? B.mod.crit : opt.crit);
-    if (opt.adv && !crit) crit = rand() < (opt.crit || B.mod.crit); // 유리함: 한 번 더 굴림
-    if (crit) dmg *= 2;
-    if (F.boss) { dmg *= (B.sup.bane ? 1.3 : 1); if (e.shield > 0) dmg *= 0.15; else if (e.weak > 0) dmg *= (src === 'touch' ? 3 : 1.5) }
-    dmg = Math.max(1, Math.round(dmg)); e.hp -= dmg;
-    B.ev.push({ k: 'hit', id: e.id, d: dmg, c: crit ? 1 : 0, s: src, w: F.boss && e.weak > 0 ? 1 : 0, b: F.boss && e.shield > 0 ? 1 : 0 });
-    if (e.hp <= 0) kill(B, e);
-    return dmg;
-  }
-  function kill(B, e) {
-    const F = FOES[e.type];
-    const coins = F.coins * secCoin(B.sec) * B.mult * B.mod.coin * (1 + B.mod.chorus * (B.humans - 1));
-    const thread = F.coins * 0.12 * secCoin(B.sec) * B.mult * B.mod.thread;
-    B.sloot.coins += coins; B.sloot.thread += thread; B.xp += F.xp * 1.4 ** B.sec; B.kills++;
-    B.ev.push({ k: 'die', id: e.id, type: e.type, x: e.x, coins: Math.round(coins) });
-    B.objs = B.objs.filter(o => o.from !== e.id || o.kind === 'web');
-    B.heroes.forEach(h => { if (h.bound && !B.objs.some(o => o.id === h.bound)) h.bound = 0 });
-    if (F.boss) {
-      B.bosses++; B.loot.medals++; bank(B); B.lantern = Math.min(B.lmax, B.lantern + B.lmax * 0.25); B.mult = +(B.mult + 0.2).toFixed(1);
-      B.ev.push({ k: 'bosskill', sec: B.sec });
+  const front = B => { const f = alive(B).filter(h => h.slot >= 2); return f.length ? f : alive(B) };
+  const back = B => { const f = alive(B).filter(h => h.slot < 2); return f.length ? f : alive(B) };
+  const pickOne = a => a[Math.floor(rand() * a.length)];
+  // 적의 다음 행동을 미리 정한다(화면에 보여 준다)
+  function plan(B) {
+    for (const e of B.foes) {
+      const F = FOES[e.type]; if (e.stun) { e.intent = { k: 'stun' }; continue }
+      const k = F.pat ? F.pat[e.pat % F.pat.length] : 'atk', a = Math.round(e.atk);
+      if (!alive(B).length) { e.intent = { k: 'atk', d: a }; continue }
+      if (k === 'atk') e.intent = { k, t: pickOne(front(B)).id, d: a };
+      else if (k === 'vine') e.intent = { k, t: pickOne(front(B)).id };
+      else if (k === 'aim') e.intent = { k, t: pickOne(back(B)).id };
+      else if (k === 'web') e.intent = { k, t: (e.intent && e.intent.k === 'aim' && e.intent.t) || pickOne(back(B)).id, d: a };
+      else if (k === 'smash') e.intent = { k, t: pickOne(front(B)).id, d: Math.round(a * 1.6) };
+      else if (k === 'slam') e.intent = { k, d: Math.round(a * 0.9), all: 1 };
+      else if (k === 'guard') e.intent = { k, t: pickOne(front(B)).id, d: Math.round(a * 0.6) };
+      else if (k === 'bind') e.intent = { k, d: Math.round(a * 0.5), all: 1 };
+      else if (k === 'drain') e.intent = { k, d: Math.round(a * 0.7), all: 1 };
     }
   }
-  function bank(B) { B.loot.coins += B.sloot.coins; B.loot.thread += B.sloot.thread; B.sloot = { coins: 0, thread: 0 } }
+  const foeShield = e => !!(e.intent && e.intent.k === 'guard'), foeWeak = e => !!(e.intent && e.intent.k === 'slam');
+  function order(B) { return B.foes.filter(e => !FOES[e.type].ranged).concat(B.foes.filter(e => FOES[e.type].ranged)) }
+  // 그 영웅이 고를 수 있는 적
+  function targets(B, h) { const H = HEROES[h.id]; if (!H.melee || H.reach) return B.foes.slice(); const m = B.foes.filter(e => !FOES[e.type].ranged); return m.length ? m.slice(0, 2) : B.foes.slice() }
+  function hurt(B, h, e, base, isSkill) {
+    if (e.hp <= 0) return 0; const F = FOES[e.type];
+    let d = base * (isSkill ? B.mod.skill : B.mod.basic) * (h.buf.moon ? 1.4 : 1);
+    const others = Object.keys(e.hitBy).filter(x => x !== h.id).length; if (others) d *= 1 + B.mod.flank;
+    const cp = B.mod.crit + (h.buf.dance ? 0.4 : 0); let crit = rand() < cp; if (!crit && others) crit = rand() < cp; if (crit) d *= 2;
+    if (F.boss) { if (foeShield(e)) d *= 0.3; else if (foeWeak(e)) d *= 1.5; if (F.raid) d *= B.mod.raid }
+    d = Math.max(1, Math.round(d)); e.hitBy[h.id] = 1; e.hp -= d; B.dealt += Math.min(d, d + e.hp);
+    B.ev.push({ k: 'hit', id: e.id, h: h.id, d, c: crit ? 1 : 0, f: others ? 1 : 0, s: F.boss && foeShield(e) ? 1 : 0, w: F.boss && foeWeak(e) ? 1 : 0 });
+    if (F.thorn && HEROES[h.id].melee && !HEROES[h.id].reach) hitHero(B, h, e.atk * F.thorn, e.id, true);
+    if (e.hp <= 0) { e.hp = 0; B.ev.push({ k: 'die', id: e.id, type: e.type }); B.foes = B.foes.filter(x => x !== e) }
+    return d;
+  }
   function heal(B, h, frac) { if (h.down) return; const v = Math.round(h.mhp * frac); h.hp = Math.min(h.mhp, h.hp + v); B.ev.push({ k: 'heal', h: h.id, v }) }
-  function hitHero(B, h, dmg, from) {
+  function hitHero(B, h, dmg, from, thorn) {
     if (h.down) return;
-    if (h.buf.endure > B.t) dmg *= 0.2; else if (h.buf.taunt > B.t) dmg *= 0.5;
-    dmg = Math.max(1, Math.round(dmg)); h.hp -= dmg; B.ev.push({ k: 'hh', h: h.id, d: dmg });
-    if (h.hp <= 0) { h.hp = 0; h.down = 10; h.bound = 0; B.objs = B.objs.filter(o => !(o.kind === 'vine' && o.hero === h.id)); B.lantern -= 6; B.ev.push({ k: 'down', h: h.id }) }
+    if (!thorn && h.buf.dodge) { delete h.buf.dodge; B.ev.push({ k: 'dodge', h: h.id }); return }
+    if (h.buf.endure) dmg *= 0.2; else if (h.buf.taunt) dmg *= 0.5;
+    dmg = Math.max(1, Math.round(dmg)); h.hp -= dmg; B.ev.push({ k: 'hh', h: h.id, d: dmg, from });
+    if (h.hp <= 0) { h.hp = 0; h.down = 2; h.bind = 0; h.slow = 0; h.ap = 0; B.lantern -= 1; B.ev.push({ k: 'down', h: h.id }) }
   }
-  // 근접 적은 앞에서부터 줄을 선다. 앞의 셋만 때릴 수 있다.
-  function lineUp(B) {
-    const m = B.foes.filter(e => !FOES[e.type].ranged).sort((a, b) => a.x - b.x);
-    m.forEach((e, i) => { e.stop = 1010 + i * 95 + (FOES[e.type].boss ? 60 : 0); e.rank = i });
-    const r = B.foes.filter(e => FOES[e.type].ranged).sort((a, b) => a.x - b.x);
-    r.forEach((e, i) => { e.stop = 1480 + i * 110; e.rank = 9 });
-  }
-  function pickTarget(B, h) {
-    const H = HEROES[h.id]; let c = B.foes.filter(e => e.hp > 0 && e.x < 1960);
-    if (H.melee && !H.reach) c = c.filter(e => e.rank < 3 && e.x <= e.stop + 40);
-    if (!c.length) return null;
-    return c.reduce((a, b) => (a.x <= b.x ? a : b));
-  }
-  function useSkill(B, hid, k) {
-    const h = B.heroes.find(x => x.id === hid); if (!h || B.phase !== 'fight' && B.phase !== 'boss') return '지금은 쓸 수 없어요';
-    if (h.down) return '쓰러져 있어요'; if (h.bound) return '덩굴에 묶여 있어요'; if (!(k >= 0 && k < 3)) return '없는 스킬이에요';
-    if (h.cd[k] > 0) return '아직 준비 중이에요';
-    const sk = HEROES[h.id].skills[k], a = atkOf(B, h) * B.mod.skill, foes = B.foes.filter(e => e.hp > 0 && e.x < 1960), o = { crit: critOf(B, h) };
-    const front = foes.filter(e => e.rank < 3 && e.x <= e.stop + 60);
+  // 영웅 행동: a = 'atk' 또는 스킬 번호 0~2, tid = 대상 id(적 id 또는 영웅 id)
+  function act(B, hid, a, tid) {
+    if (B.phase !== 'party') return '지금은 우리 차례가 아니에요';
+    const h = B.heroes.find(x => x.id === hid); if (!h || h.down) return '쓰러져 있어요'; if (h.done) return '이미 차례를 마쳤어요';
+    const H = HEROES[hid], sk = a === 'atk' ? { id: 'atk', name: '기본 공격', ap: 1, cd: 0, tg: 'foe' } : H.skills[a]; if (!sk) return '없는 행동이에요';
+    if (a !== 'atk' && h.cd[a] > 0) return `${h.cd[a]}턴 뒤에 쓸 수 있어요`; if (h.ap < sk.ap) return '행동력이 모자라요';
+    let e = null, t = null;
+    if (sk.tg === 'foe') { e = targets(B, h).find(x => x.id === tid); if (!e) return '그 적은 지금 칠 수 없어요' }
+    if (sk.tg === 'ally') { t = alive(B).find(x => x.id === tid); if (!t) return '대상을 골라 주세요' }
+    if (sk.tg === 'down') { t = B.heroes.find(x => x.id === tid && x.down); if (!t) return '쓰러진 동료가 없어요' }
+    h.ap -= sk.ap; if (a !== 'atk') h.cd[a] = sk.cd + 1;
+    B.ev.push({ k: 'act', h: hid, s: sk.id, n: sk.name, t: tid });
+    const A = h.atk;
     switch (sk.id) {
-      case 'taunt': h.buf.taunt = B.t + 6; break;
-      case 'bash': front.forEach(e => { e.stun = Math.max(e.stun, FOES[e.type].boss ? 0.6 : 1.5); hurt(B, e, a * 2, h.id, o) }); break;
-      case 'endure': heal(B, h, 0.4); h.buf.endure = B.t + 5; break;
-      case 'flurry': { for (let i = 0; i < 5; i++) { const t = pickTarget(B, h); if (!t) break; hurt(B, t, a * 0.9, h.id, o) } break }
-      case 'cutvine': B.objs = B.objs.filter(ob => ob.kind !== 'vine'); B.heroes.forEach(x => x.bound = 0); front.forEach(e => hurt(B, e, a * 1.6, h.id, o)); break;
-      case 'duel': h.buf.duel = B.t + 8; break;
-      case 'vital': { if (!foes.length) return '적이 없어요'; const t = foes.reduce((x, y) => (x.hp / x.mhp <= y.hp / y.mhp ? x : y)); hurt(B, t, a * 4 * (t.hp / t.mhp < 0.5 ? 2 : 1), h.id, o); break }
-      case 'dust': B.objs = B.objs.filter(ob => ob.kind !== 'web'); foes.filter(e => FOES[e.type].ranged).forEach(e => { e.stun = Math.max(e.stun, 3); hurt(B, e, a * 1.5, h.id, o) }); break;
-      case 'dance': h.buf.dance = B.t + 6; break;
-      case 'poultice': { const t = alive(B).reduce((x, y) => (x.hp / x.mhp <= y.hp / y.mhp ? x : y)); heal(B, t, 0.35); break }
-      case 'bell': alive(B).forEach(x => { heal(B, x, 0.2); x.slow = 0; x.bound = 0 }); B.objs = B.objs.filter(ob => ob.kind !== 'vine'); break;
-      case 'wake': { const d = B.heroes.filter(x => x.down); if (d.length) d.forEach(x => revive(B, x, 0.5)); else alive(B).forEach(x => heal(B, x, 0.15)); break }
-      case 'tide': foes.forEach(e => hurt(B, e, a * 2.2, h.id, o)); break;
-      case 'mist': foes.forEach(e => e.slow = Math.max(e.slow, 5)); break;
-      case 'fullmoon': B.heroes.forEach(x => x.buf.moon = B.t + 6); break;
+      case 'atk': hurt(B, h, e, A, false); break;
+      case 'taunt': h.buf.taunt = 1; break;
+      case 'bash': hurt(B, h, e, A * 2, true); if (e.hp > 0 && !FOES[e.type].boss) { e.stun = 1; e.intent = { k: 'stun' } } break;
+      case 'endure': heal(B, h, 0.4); h.buf.endure = 1; break;
+      case 'flurry': for (let i = 0; i < 3 && e.hp > 0; i++) hurt(B, h, e, A * 0.8, true); break;
+      case 'cutvine': B.heroes.forEach(x => { if (x.bind) { x.bind = 0; if (!x.down && !x.done) x.ap = Math.min(AP + 1, x.ap + 2) } }); order(B).filter(x => !FOES[x.type].ranged).slice(0, 2).forEach(x => hurt(B, h, x, A, true)); break;
+      case 'duel': h.ap += 2; break;
+      case 'vital': hurt(B, h, e, A * 3 * (e.hp / e.mhp < 0.5 ? 2 : 1), true); break;
+      case 'dust': B.foes.filter(x => FOES[x.type].ranged).forEach(x => { x.stun = 1; x.intent = { k: 'stun' } }); B.heroes.forEach(x => x.slow = 0); break;
+      case 'dance': h.buf.dance = 2; h.buf.dodge = 1; break;
+      case 'poultice': heal(B, t, 0.3); break;
+      case 'bell': alive(B).forEach(x => { heal(B, x, 0.2); x.slow = 0; if (x.bind) { x.bind = 0; if (!x.done) x.ap = Math.min(AP + 1, x.ap + 2) } }); break;
+      case 'wake': t.down = 0; t.hp = Math.round(t.mhp * 0.5); t.ap = 1; t.done = false; B.ev.push({ k: 'rev', h: t.id }); break;
+      case 'tide': B.foes.slice().forEach(x => hurt(B, h, x, A * 1.2, true)); break;
+      case 'mist': B.foes.forEach(x => x.weak = 1); break;
+      case 'fullmoon': B.heroes.forEach(x => x.buf.moon = 2); break;
     }
-    h.cd[k] = sk.cd * (B.sup.tea ? 0.8 : 1);
-    B.ev.push({ k: 'skill', h: h.id, s: sk.id, n: sk.name });
+    afterKill(B);
     return true;
   }
-  function revive(B, h, frac) { h.down = 0; h.hp = Math.round(h.mhp * frac); B.ev.push({ k: 'rev', h: h.id }) }
-  // 주인 없는 영웅의 스킬 판단
-  function aiSkill(B, h) {
-    const foes = B.foes.filter(e => e.hp > 0 && e.x < 1900), front = foes.filter(e => e.rank < 3 && e.x <= e.stop + 60), boss = foes.find(e => FOES[e.type].boss);
-    const hurtOne = alive(B).some(x => x.hp / x.mhp < 0.6), downs = B.heroes.some(x => x.down), avg = alive(B).reduce((s, x) => s + x.hp / x.mhp, 0) / Math.max(1, alive(B).length);
-    const want = {
-      taunt: front.length >= 2 || !!boss, bash: front.length >= 2, endure: h.hp / h.mhp < 0.45,
-      flurry: front.length >= 1 && !(boss && boss.shield > 0), cutvine: B.objs.some(o => o.kind === 'vine'), duel: !!boss || foes.length >= 4,
-      vital: foes.some(e => e.hp / e.mhp < 0.5 || FOES[e.type].boss && e.weak > 0), dust: B.objs.some(o => o.kind === 'web') || foes.filter(e => FOES[e.type].ranged).length >= 2, dance: !!boss && boss.weak > 0 || foes.length >= 4,
-      poultice: hurtOne, bell: avg < 0.7 || B.heroes.some(x => x.bound), wake: downs,
-      tide: foes.length >= 3 || !!boss && boss.weak > 0, mist: foes.length >= 4, fullmoon: !!boss && boss.shield <= 0 || foes.length >= 5,
-    };
-    const S = HEROES[h.id].skills;
-    for (let k = 0; k < 3; k++) if (h.cd[k] <= 0 && want[S[k].id]) { useSkill(B, h.id, k); return }
+  function afterKill(B) {
+    while (B.foes.length < 5 && B.q.length) { spawn(B, B.q.shift()); plan(B) }
+    if (!B.foes.length && !B.end) finish(B, 'win');
   }
-  // 손길: 적·덩굴·그물을 누른다
-  function touch(B, cid, id) {
-    if (B.phase !== 'fight' && B.phase !== 'boss') return null;
-    if ((B.touchAt[cid] || -1) > B.t - 0.09) return null; B.touchAt[cid] = B.t;
-    const ob = B.objs.find(o => o.id === id);
-    if (ob) { ob.hp--; B.ev.push({ k: 'pop', id: ob.id, kind: ob.kind }); if (ob.hp <= 0) { B.objs = B.objs.filter(o => o !== ob); if (ob.kind === 'vine') B.heroes.forEach(h => { if (h.bound === ob.id) h.bound = 0 }) } return { obj: 1 } }
-    const e = B.foes.find(x => x.id === id && x.hp > 0); if (!e) return null;
-    const lvAvg = B.heroes.reduce((s, h) => s + h.lv, 0) / 4;
-    let d = (4 + 1.2 * lvAvg) * B.mod.touch * (B.sup.touch ? 1.4 : 1), others = 0;
-    for (const c in e.hitBy) if (c !== cid && e.hitBy[c] > B.t - 1) others++;
-    e.hitBy[cid] = B.t; d *= 1 + B.mod.sync * others;
-    return { d: hurt(B, e, d, 'touch', { adv: others > 0 }), sync: others };
-  }
-  function supplyChoices(B) { const p = SUPPLIES.map(s => s.id).filter(id => !B.sup[id] || id === 'oil' || id === 'stew'); const out = []; while (out.length < (B.mod.sup4 ? 4 : 3) && p.length) out.push(p.splice(Math.floor(rand() * p.length), 1)[0]); return out }
-  function openVote(B, kind) { B.phase = kind; B.vote = { kind, opts: kind === 'rest' ? supplyChoices(B) : ['return', 'boss'], votes: {}, left: kind === 'rest' ? 20 : 15 }; B.ev.push({ k: 'vote', kind }) }
-  function castVote(B, cid, i) { if (!B.vote || !(i >= 0 && i < B.vote.opts.length)) return; B.vote.votes[cid] = i }
-  function resolveVote(B, hostCid) {
-    const v = B.vote, n = v.opts.map(() => 0); for (const c in v.votes) n[v.votes[c]]++;
-    let best = Math.max(...n), pick = n.indexOf(best);
-    if (n.filter(x => x === best).length > 1 && v.votes[hostCid] !== undefined && n[v.votes[hostCid]] === best) pick = v.votes[hostCid];
-    if (best === 0) pick = 0;
-    const opt = v.opts[pick]; B.vote = null;
-    if (v.kind === 'rest') {
-      B.sup[opt] = 1; B.ev.push({ k: 'supply', id: opt });
-      if (opt === 'oil') B.lantern = Math.min(B.lmax, B.lantern + B.lmax * 0.3);
-      if (opt === 'stew') B.heroes.forEach(h => { if (h.down) revive(B, h, 0.6); else heal(B, h, 0.6) });
-      B.phase = 'fight'; queueWave(B);
-    } else if (opt === 'return') { bank(B); finish(B, 'return') }
-    else { B.phase = 'boss'; B.q = ['knot']; B.qT = 1; B.ev.push({ k: 'bossin' }) }
-  }
-  function finish(B, why) {
-    if (B.end) return;
-    if (why === 'bossfail') { B.loot.coins += B.sloot.coins * 0.5; B.loot.thread += B.sloot.thread * 0.5; B.lost = { coins: B.sloot.coins * 0.5, thread: B.sloot.thread * 0.5 }; B.sloot = { coins: 0, thread: 0 } } else bank(B);
-    B.phase = 'end'; B.end = { why, sec: B.sec, wave: B.wave, t: B.t }; B.ev.push({ k: 'end', why });
-  }
-  function retreat(B) { if (B.phase !== 'fight' || B.end) return '지금은 돌아갈 수 없어요'; finish(B, 'return'); return true }
-  // 한 틱. humans: 지금 방에 있는 사람 수, hostCid: 동률일 때 따를 사람
-  function step(B, humans, hostCid) {
-    B.ev = []; if (B.phase === 'end') return B.ev;
-    B.humans = humans || 1;
-    if (B.vote) {
-      B.vote.left -= TICK;
-      const voted = Object.keys(B.vote.votes).length;
-      if (voted >= B.humans || B.vote.left <= 0) resolveVote(B, hostCid);
-      return B.ev;
+  function endTurn(B, cid) { if (B.phase !== 'party') return; B.heroes.forEach(h => { if (h.owner === cid) h.done = true }) }
+  const partyDone = B => B.heroes.every(h => h.down || h.done || h.ap <= 0);
+  function beginEnemy(B) { B.phase = 'enemy'; B.ei = 0; B.ev.push({ k: 'ephase' }) }
+  // 적 하나가 행동한다. 더 없으면 다음 턴을 열고 false
+  function enemyStep(B) {
+    if (B.phase !== 'enemy') return false;
+    const list = order(B);
+    while (B.ei < list.length) {
+      const e = list[B.ei++]; if (e.hp <= 0) continue; const it = e.intent || { k: 'atk', d: Math.round(e.atk) }, F = FOES[e.type];
+      const w = e.weak ? 0.6 : 1, tgt = () => { const taunt = alive(B).find(h => h.buf.taunt); if (taunt && !F.ranged) return taunt; const t = B.heroes.find(h => h.id === it.t && !h.down); return t || pickOne(alive(B)) };
+      B.ev.push({ k: 'eact', id: e.id, i: it.k });
+      if (it.k === 'stun') { e.stun = 0 }
+      else if (!alive(B).length) { }
+      else if (it.k === 'atk' || it.k === 'smash') hitHero(B, tgt(), it.d * w, e.id);
+      else if (it.k === 'vine') { const t = tgt(); t.bind = 2; B.ev.push({ k: 'vine', h: t.id }) }
+      else if (it.k === 'web') { const t = tgt(); hitHero(B, t, it.d * w, e.id); if (!t.down) { t.slow = 1; B.ev.push({ k: 'slow', h: t.id }) } }
+      else if (it.k === 'slam') alive(B).forEach(h => hitHero(B, h, it.d * w, e.id));
+      else if (it.k === 'guard') { hitHero(B, tgt(), it.d * w, e.id); if (!F.raid) { const v = Math.round(e.mhp * 0.03); e.hp = Math.min(e.mhp, e.hp + v) } }
+      else if (it.k === 'bind') { alive(B).forEach(h => hitHero(B, h, it.d * w, e.id)); const c = alive(B).filter(h => !h.bind); for (let i = 0; i < 2 && c.length; i++) { const t = c.splice(Math.floor(rand() * c.length), 1)[0]; t.bind = 2; B.ev.push({ k: 'vine', h: t.id }) } }
+      else if (it.k === 'drain') alive(B).forEach(h => hitHero(B, h, it.d * w, e.id));
+      e.pat++;
+      if (B.heroes.every(h => h.down)) { finish(B, 'lose'); return false }
+      return true;
     }
-    B.t = +(B.t + TICK).toFixed(2);
-    B.lantern -= TICK;
-    // 등장
-    if (B.q.length) { B.qT -= TICK; if (B.qT <= 0) { spawn(B, B.q.shift()); B.qT = 0.9 } }
-    lineUp(B);
-    // 영웅
+    newTurn(B); return false;
+  }
+  function newTurn(B) {
+    B.turn++; B.lantern -= 1;
+    if (B.lantern <= 0) { B.lantern = 0; finish(B, 'lose'); return }
     for (const h of B.heroes) {
-      for (let k = 0; k < 3; k++) if (h.cd[k] > 0) h.cd[k] = Math.max(0, h.cd[k] - TICK);
-      if (h.down) { h.down -= TICK; if (h.down <= 0) revive(B, h, 0.4); continue }
-      if (h.slow > 0) h.slow -= TICK;
-      if (h.bound) continue;
-      if (!h.owner) { h.ai -= TICK; if (h.ai <= 0) { h.ai = (0.8 + rand() * 0.8) * B.mod.ai; aiSkill(B, h) } }
-      h.at -= TICK * (h.buf.duel > B.t ? 2 : 1) * (h.slow > 0 ? 0.5 : 1);
-      if (h.at <= 0) { const t = pickTarget(B, h); if (t) { hurt(B, t, atkOf(B, h), h.id, { crit: critOf(B, h) }); h.at = HEROES[h.id].spd; B.ev.push({ k: 'atk', h: h.id, id: t.id }) } else h.at = 0.2 }
+      for (const k in h.buf) { h.buf[k]--; if (h.buf[k] <= 0) delete h.buf[k] }
+      for (let k = 0; k < 3; k++) if (h.cd[k] > 0) h.cd[k]--;
+      if (h.down) { h.down--; if (h.down <= 0) { h.down = 0; h.hp = Math.round(h.mhp * 0.4); B.ev.push({ k: 'rev', h: h.id }) } else { h.ap = 0; continue } }
+      h.ap = Math.max(1, AP - (h.bind ? 2 : 0) - (h.slow ? 1 : 0)); if (h.bind) h.bind--; h.slow = 0; h.done = false;
     }
-    // 적
-    for (const e of B.foes) {
-      if (e.hp <= 0) continue; const F = FOES[e.type], sl = e.slow > 0 ? 0.5 : 1;
-      if (e.slow > 0) e.slow -= TICK;
-      if (F.boss) { if (e.shield > 0) { e.shield -= TICK; if (e.shield <= 0) { e.weak = 3.5; B.ev.push({ k: 'weak', id: e.id }) } } else { e.weak -= TICK; if (e.weak <= 0) { e.shield = 5; B.ev.push({ k: 'shield', id: e.id }) } } }
-      if (e.stun > 0) { e.stun -= TICK; continue }
-      if (e.x > e.stop) { e.x = Math.max(e.stop, e.x - 150 * TICK * sl); continue }
-      const fr = alive(B).filter(h => h.slot >= 2), bk = alive(B).filter(h => h.slot < 2), a = F.atk * secAtk(B.sec);
-      if (F.vine) { e.sp -= TICK * sl; if (e.sp <= 0) { e.sp = F.vine; const c = fr.filter(h => !h.bound); if (c.length) { const h = c[Math.floor(rand() * c.length)], ob = { id: B.nid++, kind: 'vine', hero: h.id, hp: 3, life: 6, from: e.id }; B.objs.push(ob); h.bound = ob.id; B.ev.push({ k: 'vine', h: h.id }) } } }
-      e.at -= TICK * sl; if (e.at > 0) continue; e.at = F.spd;
-      if (F.ranged) { const c = bk.length ? bk : fr; if (c.length) { const h = c[Math.floor(rand() * c.length)]; B.objs.push({ id: B.nid++, kind: 'web', hero: h.id, hp: 1, life: 2.4, max: 2.4, x0: e.x, dmg: a, from: e.id }); B.ev.push({ k: 'web', id: e.id }) } continue }
-      if (e.rank >= 3) continue;
-      const c = fr.length ? fr : bk; if (!c.length) continue;
-      const t = c.find(h => h.buf.taunt > B.t) || c[Math.floor(rand() * c.length)];
-      hitHero(B, t, a, e.id); B.ev.push({ k: 'eatk', id: e.id, h: t.id });
-    }
-    // 덩굴·그물
-    for (const o of B.objs.slice()) {
-      o.life -= TICK; if (o.life > 0) continue;
-      B.objs = B.objs.filter(x => x !== o);
-      if (o.kind === 'vine') B.heroes.forEach(h => { if (h.bound === o.id) h.bound = 0 });
-      else { const h = B.heroes.find(x => x.id === o.hero); if (h && !h.down) { hitHero(B, h, o.dmg, o.from); h.slow = 4 } }
-    }
-    B.foes = B.foes.filter(e => e.hp > 0);
-    // 끝남 판정
-    if (B.heroes.every(h => h.down)) { finish(B, B.phase === 'boss' ? 'bossfail' : 'wipe'); return B.ev }
-    if (B.lantern <= 0) { B.lantern = 0; finish(B, B.phase === 'boss' ? 'bossfail' : 'lantern'); return B.ev }
-    // 웨이브 넘기기
-    if (!B.q.length && !B.foes.length) {
-      B.gap -= TICK; if (B.gap > 0) return B.ev; B.gap = 1.2;
-      if (B.phase === 'boss') { B.sec++; B.wave = 0; B.phase = 'fight'; queueWave(B) }
-      else { B.wave++; if (B.wave === REST_AFTER) openVote(B, 'rest'); else if (B.wave >= WAVES.length) openVote(B, 'fork'); else queueWave(B) }
-    }
-    return B.ev;
+    for (const e of B.foes) { e.hitBy = {}; e.weak = 0 }
+    plan(B); B.phase = 'party'; B.ev.push({ k: 'turn', n: B.turn });
   }
-  // 원정 결과를 저장본에 반영
-  function applyRun(S, B) {
-    const out = { coins: Math.round(B.loot.coins), thread: Math.round(B.loot.thread), medals: B.loot.medals, ups: [], why: B.end.why, sec: B.sec, wave: B.wave, kills: B.kills, lost: B.lost ? Math.round(B.lost.coins) : 0, xp: Math.round(B.xp), time: Math.round(B.t), record: false };
-    S.coins += out.coins; S.thread += out.thread; S.medals += out.medals;
-    for (const h of B.heroes) { const H = S.heroes[h.id], from = H.lv; H.xp += B.xp; while (H.xp >= xpNeed(H.lv)) { H.xp -= xpNeed(H.lv); H.lv++ } if (H.lv > from) out.ups.push({ id: h.id, from, lv: H.lv }) }
-    const prog = B.sec * 100 + B.wave + (B.phase === 'boss' ? 0.5 : 0), old = S.best.sec * 100 + S.best.wave;
-    if (prog > old) { S.best = { sec: B.sec, wave: B.wave }; out.record = true }
-    S.stats.runs++; S.stats.kills += B.kills; S.stats.bosses += B.bosses;
-    return out;
+  function finish(B, why) { if (B.end) return; B.phase = 'end'; B.end = { why, turn: B.turn }; B.ev.push({ k: 'end', why }) }
+  // 자동 전투: 그 영웅이 행동 하나를 한다. 할 게 없으면 false
+  function aiAct(B, hid) {
+    const h = B.heroes.find(x => x.id === hid); if (!h || h.down || h.done || h.ap <= 0 || B.phase !== 'party') return false;
+    const S = HEROES[hid].skills, can = k => h.cd[k] <= 0 && h.ap >= S[k].ap, T = targets(B, h); if (!B.foes.length) return false;
+    const boss = B.foes.find(e => FOES[e.type].boss), hurtAlly = alive(B).slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0];
+    const scary = e => ({ web: 5, vine: 4, smash: 4, slam: 3, bind: 3, drain: 2, atk: 1, guard: 0, aim: 2, stun: -1 }[e.intent ? e.intent.k : 'atk']);
+    const best = T.slice().sort((a, b) => (a.hp <= h.atk ? -9 : 0) - (b.hp <= h.atk ? -9 : 0) || scary(b) - scary(a) || a.hp - b.hp)[0];
+    const incoming = B.foes.reduce((s, e) => s + ((e.intent && e.intent.d) || 0) * ((e.intent && e.intent.all) ? alive(B).length : 1), 0);
+    const tryDo = (a, t) => act(B, hid, a, t) === true;
+    switch (hid) {
+      case 'hipsel': if (can(2) && h.hp / h.mhp < 0.4 && tryDo(2)) return true; if (can(0) && B.foes.filter(e => e.intent && e.intent.t && e.intent.d).length >= 2 && tryDo(0)) return true; if (can(1) && best && scary(best) >= 3 && tryDo(1, best.id)) return true; break;
+      case 'hanato': if (can(2) && tryDo(2)) return true; if (can(1) && B.heroes.some(x => x.bind && !x.down) && tryDo(1)) return true; if (can(0) && best && !(boss && foeShield(boss) && best === boss) && tryDo(0, best.id)) return true; break;
+      case 'luna': if (can(1) && B.foes.some(e => FOES[e.type].ranged && e.intent && e.intent.k !== 'stun') && tryDo(1)) return true; { const v = T.slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; if (can(0) && v && (v.hp / v.mhp < 0.5 || foeWeak(v) || !boss) && tryDo(0, v.id)) return true } if (can(2) && boss && tryDo(2)) return true; break;
+      case 'annaeyang': { const d = B.heroes.find(x => x.down); if (d && can(2) && tryDo(2, d.id)) return true; const avg = alive(B).reduce((s, x) => s + x.hp / x.mhp, 0) / alive(B).length; if (can(1) && (avg < 0.6 || B.heroes.some(x => x.bind && !x.down)) && tryDo(1)) return true; if (can(0) && hurtAlly.hp / hurtAlly.mhp < 0.65 && tryDo(0, hurtAlly.id)) return true; break }
+      case 'meril': if (can(2) && boss && !foeShield(boss) && tryDo(2)) return true; if (can(1) && incoming > alive(B).reduce((s, x) => s + x.hp, 0) * 0.25 && tryDo(1)) return true; if (can(0) && (B.foes.length >= 2 || boss && foeWeak(boss)) && tryDo(0)) return true; break;
+    }
+    if (best && tryDo('atk', best.id)) return true;
+    h.done = true; return false;
+  }
+  // 전투 결과를 저장본에 반영
+  function applyBattle(S, B) {
+    const win = B.end.why === 'win', out = { kind: B.kind, win, n: B.n, turn: B.end.turn, mush: 0, medals: 0, dealt: Math.round(B.dealt), text: '' };
+    const base = Math.max(baseMps(S) * 90, 30 * sHp(B.n));
+    if (B.kind === 'stage') {
+      if (win) { S.stage = B.n; S.stats.wins++; out.mush = base * (B.n % 5 === 0 ? 4 : 1); if (B.n % 5 === 0) out.medals = 1; out.text = `스테이지 ${B.n} 돌파! 버섯 수확이 영원히 8% 늘어요` }
+      else out.text = '이번에는 물러났어요. 농장에서 더 키우고 다시 도전해요';
+    } else {
+      const boss = B.foes.find(e => e.type === 'ivy'); S.raid.hp = win ? 0 : (boss ? boss.hp : S.raid.hp);
+      out.left = Math.round(S.raid.hp); out.max = raidHp(B.lv); out.mush = base * 0.5 * Math.min(1, B.dealt / out.max * 4);
+      if (win) { S.raid.lv++; S.raid.hp = raidHp(S.raid.lv); out.medals = 2; out.mush = base * 6; S.stats.wins++; out.text = `아이비른 Lv ${B.lv + 1} 격퇴! 버섯 수확이 영원히 1.3배가 돼요` }
+      else out.text = `아이비른의 체력을 ${fmt(out.dealt)} 깎았어요. 깎은 만큼은 남아 있어요`;
+    }
+    earn(S, out.mush); S.medals += out.medals; return out;
   }
 
-  const UNITS = ['', '만', '억', '조', '경'];
+  const UNITS = ['', '만', '억', '조', '경', '해'];
   function fmt(x) {
     if (!isFinite(x)) return '∞'; if (x < 0) return '-' + fmt(-x);
     if (x < 10) return (Math.floor(x * 10) / 10).toString(); if (x < 1e4) return Math.floor(x).toLocaleString('ko-KR');
@@ -355,8 +330,9 @@
     return (s.includes('.') ? s.replace(/\.?0+$/, '') : s) + UNITS[u];
   }
 
-  const RULES = { TICK, HEROES, HERO_IDS, DEFAULT_PARTY, SLOT_X, FOES, WAVES, REST_AFTER, SUPPLIES, SUP, BUILDINGS, BUILD_MAX, NODES, NODE, NODE_COLS,
-    xpNeed, lvMult, fresh, fix, has, nodeOpen, lanternMax, idleRates, idleTick, offline, build, buildCost, openNode, setParty,
-    startRun, step, touch, useSkill, castVote, retreat, applyRun, atkOf, fmt, marketRate, loomRate };
+  const RULES = { GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, CHORUS_WINDOW, PET_CD, HEROES, HERO_IDS, DEFAULT_PARTY, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
+    lvMult, lvCost, regionOf, stageFoes, raidHp, raidScale, sHp, sAtk, has, hasU, nodeOpen, fresh, fix, stageMult, raidMult, globalMult, genMult, genRate, baseMps, mps, clickValue, chorusMult,
+    farmTick, clicks, genCost, maxBuy, buyGen, buyUpg, lvHero, pet, pickGold, offline, openNode, setParty, lanternMax, raidOpen,
+    startBattle, targets, order, foeShield, foeWeak, act, endTurn, partyDone, beginEnemy, enemyStep, aiAct, applyBattle, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = RULES; else root.RULES = RULES;
 })(typeof window !== 'undefined' ? window : globalThis);
