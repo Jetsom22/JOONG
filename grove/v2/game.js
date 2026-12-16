@@ -69,7 +69,7 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-const VER = '20261216-222509';   // 판 번호. ver.txt 와 같다
+const VER = '20261216-224040';   // 판 번호. ver.txt 와 같다
 let EX = null, LOG = [], PRES = {}, seenBid = 0;   // 원정 모집 상태, 소식, 다른 사람의 위치
 let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
@@ -445,8 +445,8 @@ cv.addEventListener('pointerdown', ev => { SND.init(); if (ovOpen() || dormant) 
 cv.addEventListener('pointermove', ev => { const [x, y] = stagePt(ev); if (scr === 'base') { lastCur = [x, y]; sendCur() } let hit = false; if (scr === 'battle') hit = !!foeAt(x, y); else if (scr === 'base') hit = x < 1230 && (Math.hypot((x - STUMP[0]) / 1.25, y - STUMP[1] - 20) < 220 || sprites.some(sp => Math.hypot(x - sp.x, y - (sp.y - 36)) < 56)); cv.classList.toggle('hit', hit) });
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && e.target.id === 'nameIn') click('join'); return }
-  if (e.key === 'Escape') { if (ui.arm != null) { ui.arm = null; updateHud() } else if (ovOpen()) openOv(''); else if (scr !== 'title') openOv('menu'); return }
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && e.target.id === 'nameIn') click('join'); if (e.key === 'Enter' && e.target.id === 'nickIn') click('nick'); return }
+  if (e.key === 'Escape') { if (ui.arm != null) { ui.arm = null; updateHud() } else if (ovOpen()) openOv(''); else if (scr !== 'title') click('menu'); return }
   if (e.key === 'f' || e.key === 'F') { toggleFs(); return } if (ovOpen()) return;
   if (scr === 'base' && e.code === 'Space') { e.preventDefault(); if (!e.repeat) farmClick(STUMP[0] + (Math.random() - .5) * 200, STUMP[1] - 20 + (Math.random() - .5) * 60); return }
   if (scr !== 'battle' || !B) return;
@@ -471,7 +471,8 @@ function click(a, el) {
     case 'quit': location.href = '../../'; break;
     case 'settings': renderSet(); openOv('set'); break;
     case 'closeOv': openOv(''); break;
-    case 'menu': openOv('menu'); break;
+    case 'menu': $('#nickIn').value = myName; openOv('menu'); break;
+    case 'nick': { const n = $('#nickIn').value.trim().slice(0, 10); if (!n) { toast('이름을 적어 주세요'); break } myName = n; store.set('gv2_name', n); const me = NET.players.find(p => p.cid === CID); if (me) me.name = n; if (NET.mode === 'host') { logAdd(`${n}님이 이름을 바꿨어요`); sendState() } else if (NET.mode === 'client' && NET.link) NET.link.send({ t: 'hello', name: n }); toast('이제 ' + n + '(으)로 보여요'); openOv(''); break }
     case 'toTitle': openOv(''); leaveAll(); break;
     case 'shake': SET.shake = !SET.shake; saveSet(); renderSet(); break;
     case 'fs': toggleFs(); break;
