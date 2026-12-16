@@ -110,7 +110,7 @@ function renderTitle() {
 function loadSlot(i) {
   slot = i; const g = readSlot(i), t = now(); S = g ? R.fix(g, t) : R.fresh(t);
   const off = g ? R.offline(S, t) : null; S.saved = t; owners = {}; NET.players = [{ cid: CID, name: myName, last: 0, color: COLORS[0] }]; save();
-  go('base', () => { if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400) });
+  go('base', () => { if (S.room && /^[A-Z0-9]{4}$/.test(S.room)) setTimeout(() => { if (S && NET.mode === 'solo') hostRoom(0, S.room) }, 500); if (off) setTimeout(() => msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`), 400) });
 }
 
 /* ---------- 농장 ---------- */
@@ -524,17 +524,17 @@ function openLink(url, h) {
 
 function hostSend(o) { return NET.link ? NET.link.send(o) : false }
 function sendState(to) { if (NET.mode !== 'host') return; hostSend({ to: to || '*', d: { t: 'st', scr, S, owners, players: NET.players, out, kind: ui.kind, code: NET.code, now: now() } }) }
-function hostRoom(tries) {
+function hostRoom(tries, fixed) {
   tries = tries || 0; if (tries > 5) { toast('방을 만들지 못했어요. 잠시 뒤 다시 해 주세요'); return }
-  const code = genCode(); if (!tries) toast('방을 여는 중…'); let ready = false;
+  const code = fixed || genCode(); if (!tries && !fixed) toast('방을 여는 중…'); let ready = false;
   const link = openLink(`${RELAY}/room/${GAME}/${code}?role=host&cid=${CID}`, {
     onmsg(m) {
-      if (m.t === 'taken') { link.close(); hostRoom(tries + 1); return }
-      if (m.t === 'welcome') { const here = new Set(m.clients || []); if (!ready) { ready = true; NET.mode = 'host'; NET.code = code; NET.link = link; NET.lost = false; toast('방이 열렸어요. 위의 코드를 친구에게 알려 주세요') } else { NET.lost = false; NET.players = NET.players.filter(p => p.cid === CID || here.has(p.cid)) } sendState(); return }
+      if (m.t === 'taken') { link.close(); if (fixed) { if (S) { S.room = null; save() } toast('쓰던 방 코드를 다른 사람이 쓰고 있어요. 친구 부르기로 새 방을 열어 주세요'); return } hostRoom(tries + 1); return }
+      if (m.t === 'welcome') { const here = new Set(m.clients || []); if (!ready) { ready = true; NET.mode = 'host'; NET.code = code; NET.link = link; NET.lost = false; if (S) { S.room = code; save() } toast(fixed ? `방 ${code}을 다시 열었어요. 친구들은 같은 코드로 들어와요` : '방이 열렸어요. 이 코드는 농장에 저장되어 다음에도 같은 코드로 열려요') } else { NET.lost = false; NET.players = NET.players.filter(p => p.cid === CID || here.has(p.cid)) } sendState(); return }
       if (m.t === 'from' && typeof m.cid === 'string') { onHostData(m.cid, m.d); return }
       if (m.t === 'left') dropPlayer(m.cid);
     },
-    onclose(e) { if (e.code === 4001) return false; if (e.code === 4000) { msg('<h2>연결을 넘겼어요</h2><p>다른 곳에서 이 방을 열었어요. 이 화면은 혼자 하기로 돌아갑니다.</p><button class="btn hot disp" data-act="closeOv">알겠어요</button>'); soloAgain(); return false } if (!ready) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
+    onclose(e) { if (e.code === 4001) return false; if (!ready && fixed && e.code !== 4000) { toast('방을 다시 열지 못했어요. 친구 부르기를 눌러 주세요'); return false } if (e.code === 4000) { msg('<h2>연결을 넘겼어요</h2><p>다른 곳에서 이 방을 열었어요. 이 화면은 혼자 하기로 돌아갑니다.</p><button class="btn hot disp" data-act="closeOv">알겠어요</button>'); soloAgain(); return false } if (!ready) { toast('서버에 연결하지 못했어요'); return false } NET.lost = true; return true }
   });
 }
 function soloAgain() { NET.mode = 'solo'; NET.link = null; NET.code = null; NET.players = NET.players.filter(p => p.cid === CID); owners = {}; if (B) B.heroes.forEach(h => h.owner = CID) }
@@ -558,7 +558,7 @@ function joinRoom(code) {
   const link = openLink(`${RELAY}/room/${GAME}/${code}?role=client&cid=${CID}`, {
     onmsg(m) {
       if (m.t === 'nohost') { if (!joined) toast('그 코드의 방을 찾을 수 없어요'); return }
-      if (m.t === 'joined') { if (!joined) { joined = true; NET.mode = 'client'; NET.code = code; NET.link = link } NET.lost = false; link.send({ t: 'hello', name: myName }); return }
+      if (m.t === 'joined') { if (!joined) { joined = true; NET.mode = 'client'; NET.code = code; NET.link = link; store.set('gv3_room', code) } NET.lost = false; link.send({ t: 'hello', name: myName }); return }
       if (m.t === 'hostgone') { NET.lost = true; toast('방장의 연결이 끊겼어요. 돌아오기를 기다리는 중…'); return }
       if (m.t === 'hostback') { NET.lost = false; link.send({ t: 'hello', name: myName }); return }
       if (m.t === 'st') { const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; owners = m.owners || {}; if (m.scr !== 'battle') B = null; if (first || m.scr !== scr) go(m.scr); else if (scr === 'prep') renderPrep(); else if (scr === 'board') renderBoard() }
@@ -597,4 +597,4 @@ function frame(t) {
   tickTally(); requestAnimationFrame(frame);
 }
 show('title'); requestAnimationFrame(frame);
-{ const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (room) { $('#joinBox').classList.remove('hidden'); $('#codeIn').value = room } }
+{ const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (room) { $('#joinBox').classList.remove('hidden'); $('#codeIn').value = room } else { const last = (store.get('gv3_room') || '').replace(/[^A-Z0-9]/g, ''); if (last.length === 4) $('#codeIn').value = last } }
