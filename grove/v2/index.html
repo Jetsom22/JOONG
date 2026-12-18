@@ -446,7 +446,18 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 </div>
 <div id="pcOnly"><b>PC에서 즐겨 주세요</b><p>덩굴 너머는 16:9 화면의 PC 브라우저에 맞춰 만든 게임이에요.<br>창을 가로로 넓히거나 PC에서 다시 열어 주세요.</p><p><a href="../../">JOONG 미니게임 허브로</a></p></div>
 
-<script src="rules.js"></script>
-<script src="game.js"></script>
+<script>
+/* 늘 최신 판을 받는다: 브라우저가 옛 파일을 10분쯤 붙들고 있어도 판 번호를 붙여 새로 받는다 */
+(function () {
+  var q = new URLSearchParams(location.search);
+  fetch('ver.txt?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : '' }).catch(function () { return '' }).then(function (v) {
+    v = (v || '').trim();
+    if (v && q.get('v') !== v) { q.set('v', v); location.replace(location.pathname + '?' + q.toString()); return }
+    var a = document.createElement('script'); a.src = 'rules.js?v=' + v;
+    a.onload = function () { var b = document.createElement('script'); b.src = 'game.js?v=' + v; document.body.appendChild(b) };
+    document.body.appendChild(a);
+  });
+})();
+</script>
 </body>
 </html>

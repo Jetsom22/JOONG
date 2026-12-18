@@ -69,7 +69,7 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-const VER = '20261218-005210';   // 판 번호. ver.txt 와 같다
+const VER = '20261218-010324';   // 판 번호. ver.txt 와 같다
 let EX = null, LOG = [], PRES = {}, seenBid = 0;   // 원정 모집 상태, 소식, 다른 사람의 위치
 let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
@@ -781,7 +781,7 @@ let verSaid = '', lastSt = 0, bAt = 0, noteVer = '', noteStall = '';
 function showNote() { const el = $('#verNote'), x = noteStall || noteVer; el.textContent = x; el.classList.toggle('hidden', !x) }
 function verCheck(v) {
   if (v === VER) noteVer = ''; else if (v && v > VER) { noteVer = ''; $('#newVer').classList.remove('hidden') }
-  else { noteVer = `농장을 돌리고 있는 ${nameOf(NET.leader)}님의 화면이 옛 판이에요. 그분이 새로고침하면 좋아요.`;
+  else { noteVer = `농장을 돌리고 있는 ${nameOf(NET.leader)}님의 화면이 조금 옛 판이에요. 곧 저절로 넘어와요.`;
     if (verSaid !== NET.leader && NET.link) { verSaid = NET.leader; NET.link.send({ t: 'ver', v: VER }) } }
   showNote();
 }
