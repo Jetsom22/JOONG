@@ -69,7 +69,7 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-const VER = '20261218-004458';   // 판 번호. ver.txt 와 같다
+const VER = '20261218-005210';   // 판 번호. ver.txt 와 같다
 let EX = null, LOG = [], PRES = {}, seenBid = 0;   // 원정 모집 상태, 소식, 다른 사람의 위치
 let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
@@ -671,6 +671,7 @@ function syncScreen() {
 function onRes(o) { out = o; const b = B, watching = scr === 'battle'; if (watching) banner(o.win ? '승리!' : '물러난다…', '', 1300); else toast(o.text); setTimeout(() => { if (B === b) B = null; if (scr === 'battle') go('result'); else if (!watching) out = null }, watching ? 1400 : 0) }
 let achAcc = 0, saveAcc = 0, stAcc = 0, stepT = 0, turnT = 0, bAcc = 0;
 function hostTick(dt) {
+  if (S && NET.code === '7CAP' && !S.fix1218) { S.fix1218 = 1; if (S.total < 2.6e33) { S.mush += 2.6e33; S.total += 2.6e33; logAdd('판을 바꾸다 사라진 버섯 26구를 되돌려 놓았어요. 미안해요!'); save(); srvSave(); sendState() } }
   if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); { const ee = R.evtTick(S, now(), NET.players.length); if (ee) { if (ee.start) logAdd(ee.k === 'boar' ? '멧돼지가 농장에 쳐들어왔어요!' : '버섯 비가 내려요!'); hostSend({ to: '*', d: { t: 'evfx', e: ee } }); evtFx(ee); sendState() } } R.logTick(S, now()).filter(x => x.first).forEach(x => logAdd(`수확 바구니가 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); achAcc += dt; if (achAcc > 1) { achAcc = 0; R.achTick(S).forEach(a => { logAdd(`업적 달성: ${a.name} (수확 +1%)`); hostSend({ to: '*', d: { t: 'toast', x: `업적 달성: ${a.name}` } }); toast(`업적 달성: ${a.name}`); SND.play('lv') }); if (R.steward(S)) spritesKey = '' } saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); srvSave() } }
   if (B && !paused) {
     if (B.end) { if (!B.applied) { B.applied = true; const o = R.applyBattle(S, B); save(); srvSave(); logAdd(o.text); flush(); hostSend({ to: '*', d: { t: 'res', out: o } }); sendState(); onRes(o) } }
@@ -746,7 +747,8 @@ function enterRoom(code, o) {
 }
 // 내가 리더가 됐다: 서버 상태(또는 처음 올리는 내 저장, 또는 직전 리더가 보내 주던 상태)를 이어받아 계산한다
 function lead(state, elapsed, alone) {
-  const t = now(), src = state || (RS && RS.S) || S, wasClient = NET.mode === 'client';
+  const okS = x => x && typeof x.mush === 'number' && isFinite(x.mush) && typeof x.total === 'number' && isFinite(x.total);
+  const t = now(), src = state || (okS(RS && RS.S) ? RS.S : null) || (okS(lastGood) ? lastGood : null) || S, wasClient = NET.mode === 'client';
   S = src ? R.fix(JSON.parse(JSON.stringify(src)), t) : R.fresh(t); S.room = NET.code; S.srv = true;
   let off = null; if (alone && elapsed > 60000) { S.saved = t - elapsed; off = R.offline(S, t) } S.saved = t;
   const old = (RS && RS.players) || NET.players || []; NET.players = old.filter(p => p.cid !== CID && NET.peers.includes(p.cid)); const used = new Set(NET.players.map(p => p.color));
@@ -774,6 +776,7 @@ function onHostData(cid, d) {
 }
 // 리더가 보내 준 것
 // 판이 서로 다르면 알린다. 계산을 맡은 쪽이 옛 판이면 원정 같은 새 기능이 통하지 않는다
+let lastGood = null;   // 리더가 마지막으로 보내 준 온전한 상태
 let verSaid = '', lastSt = 0, bAt = 0, noteVer = '', noteStall = '';
 function showNote() { const el = $('#verNote'), x = noteStall || noteVer; el.textContent = x; el.classList.toggle('hidden', !x) }
 function verCheck(v) {
@@ -786,7 +789,7 @@ function verCheck(v) {
 function stallCheck() { const x = lastSt && now() - lastSt > 8000 && !NET.lost ? `농장을 돌리고 있는 ${nameOf(NET.leader)}님의 화면이 응답하지 않아요. 그분이 화면을 닫으면 다른 사람이 이어받아요.` : ''; if (x !== noteStall) { noteStall = x; showNote() } }
 function onLeaderMsg(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'st') { verCheck(m.ver); const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; lastSt = now(); owners = m.owners || {}; EX = m.ex || null; LOG = m.log || []; if (m.bid !== undefined && B && !B.end && m.bid !== B.bid && now() - bAt > 3000) B = null; if (first) go('base'); else syncScreen(); if (scr === 'board') renderBoard() }
+  if (m.t === 'st') { if (!m.S || !Array.isArray(m.S.gens)) return; while (m.S.gens.length < R.GENS.length) m.S.gens.push(0); verCheck(m.ver); const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; lastSt = now(); if (typeof m.S.mush === 'number' && isFinite(m.S.mush)) lastGood = JSON.parse(JSON.stringify(m.S)); owners = m.owners || {}; EX = m.ex || null; LOG = m.log || []; if (m.bid !== undefined && B && !B.end && m.bid !== B.bid && now() - bAt > 3000) B = null; if (first) go('base'); else syncScreen(); if (scr === 'board') renderBoard() }
   else if (m.t === 'b') { B = m.B; bAt = now(); lastSt = now(); if (scr === 'battle') { fx(m.ev || []); updateHud() } syncScreen() }
   else if (m.t === 'res') onRes(m.out);
   else if (m.t === 'evfx') evtFx(m.e || {}); else if (m.t === 'toast') toast(String(m.x || '')); else if (m.t === 'seasonfx') seasonFx(m.g);
@@ -835,7 +838,7 @@ function frame(t) {
 let logicT = performance.now();
 function logic() {
   const t = performance.now(), dt = (t - logicT) / 1000; logicT = t; if (dt <= 0 || dormant) return;
-  if (!isClient()) hostTick(Math.min(dt, 3600)); else if (RS && RS.S) { const x = R.mps(RS.S, hostNow()) * Math.min(dt, 5); RS.S.mush += x; RS.S.total += x; stallCheck() }
+  if (!isClient()) hostTick(Math.min(dt, 3600)); else if (RS && RS.S) { const x = R.mps(RS.S, hostNow()) * Math.min(dt, 5); if (isFinite(x)) { RS.S.mush += x; RS.S.total += x } stallCheck() }
 }
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},100)'], { type: 'text/javascript' }))); w.onmessage = logic; w.onerror = () => setInterval(logic, 100) } catch (e) { setInterval(logic, 100) }
 show('title'); requestAnimationFrame(frame);

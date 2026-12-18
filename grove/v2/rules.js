@@ -227,7 +227,7 @@
     S.upg = (S.upg || []).filter(id => UPG[id]); S.nodes = (S.nodes || []).filter(id => NODE[id]);
     S.heroes = Object.assign(F.heroes, S.heroes); S.stats = Object.assign(F.stats, S.stats); S.raid = Object.assign(F.raid, S.raid);
     if (!Array.isArray(S.party) || S.party.length !== 4 || S.party.some(h => !HEROES[h]) || new Set(S.party).size !== 4) S.party = DEFAULT_PARTY.slice();
-    ['mush', 'total', 'medals', 'stage'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 });
+    ['mush', 'total', 'medals', 'stage'].forEach(k => { if (typeof S[k] !== 'number' || !isFinite(S[k]) || S[k] < 0) S[k] = 0 });
     if (S.sporeV !== 2) { if (S.sporeAll > 4000 * Math.max(1, S.seasons || 0)) { S.sporeAll = 1300 * Math.max(1, S.seasons || 0); S.spore = S.sporeAll; S.perks = {} } S.sporeV = 2 }
     if (!S.log || !Array.isArray(S.log.slots)) S.log = { slots: [] }; for (const k of ['dex', 'logUp', 'town', 'perks', 'who']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
     for (const k of ['spore', 'sporeAll', 'seasons', 'life', 'stamp']) if (!isFinite(S[k]) || S[k] < 0) S[k] = 0; if (!Array.isArray(S.jars)) S.jars = [null, null, null]; if (!Array.isArray(S.quests)) S.quests = []; S.quests = S.quests.filter(q => q && QUEST[q.type]); S.evt = null; if (!(S.nextEvt > now)) S.nextEvt = now + 120000 + rand() * 120000; fillQuests(S);
@@ -248,12 +248,12 @@
   const globalMult = S => (1 + 0.01 * ((S.ach && S.ach.length) || 0)) * (1 + 0.01 * (S.sporeAll || 0)) * 1.5 ** plv(S, 'gen') * stageMult(S) * raidMult(S) * 1.25 ** hn(S, 'g1', 'g4') * 1.25 ** tlv(S, 'mill') * 1.3 ** tlv(S, 'harbor') * 1.5 ** countU(S, 'all') * (1 + dexBonus(S));
   const genMult = (S, i) => 2 ** TIER_AT.reduce((n, _, k) => n + (hasU(S, `g${i}_${k}`) ? 1 : 0), 0);
   const genRate = (S, i) => GENS[i].rate * genMult(S, i) * globalMult(S);
-  function baseMps(S) { let s = 0; for (let i = 0; i < GENS.length; i++) s += S.gens[i] * genRate(S, i); return s }
+  function baseMps(S) { let s = 0; for (let i = 0; i < GENS.length; i++) s += (S.gens[i] || 0) * genRate(S, i); return s }
   const mps = (S, now) => baseMps(S) * (S.prodUntil > now ? 5 : 1);
   const resPct = S => S.upg.reduce((s, id) => s + (UPG[id].kind === 'res' ? UPG[id].pct : 0), 0) / 100;
   const chorusMult = (S, n) => 1 + (0.25 + (has(S, 'c2') ? 0.15 : 0)) * Math.max(0, n - 1);
   function clickValue(S, now, n) { return ((2 ** countU(S, 'click')) * globalMult(S) * 1.5 ** hn(S, 'g2', 'g5') * 1.5 ** tlv(S, 'bakery') * 2 ** plv(S, 'click') * (S.evt && S.evt.k === 'rain' && S.evt.until > now ? 4 : 1) + baseMps(S) * resPct(S)) * chorusMult(S, n || 1) * (S.clickUntil > now ? 10 : 1) }
-  function earn(S, x) { S.mush += x; S.total += x }
+  function earn(S, x) { if (typeof x !== 'number' || !isFinite(x) || x <= 0) return; S.mush += x; S.total += x }
   function farmTick(S, now, dt) {
     if (dt > 0) earn(S, mps(S, now) * dt);
     if (S.gold && S.gold.until <= now) S.gold = null;
