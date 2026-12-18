@@ -93,6 +93,30 @@
   ];
   const TOWNS = Object.fromEntries(TOWN.map(t => [t.id, t])), townCost = (id, lv) => TOWNS[id].base * 20 ** lv;
 
+  /* ================= 계절 넘기기 (환생) ================= */
+  const PERKS = [
+    { id: 'gen', name: '비옥한 땅', desc: '모든 버섯 수확 1.5배', max: 20, cost: lv => Math.ceil(3 * 1.6 ** lv) },
+    { id: 'click', name: '단련된 손', desc: '누르기 수확 2배', max: 10, cost: lv => Math.ceil(2 * 1.8 ** lv) },
+    { id: 'start', name: '물려받은 곳간', desc: '새 계절을 버섯을 들고 시작 (단계마다 10배)', max: 8, cost: lv => Math.ceil(2 * 2 ** lv) },
+    { id: 'hero', name: '전해지는 무용담', desc: '영웅 공격과 체력 +15%', max: 10, cost: lv => Math.ceil(4 * 1.7 ** lv) },
+    { id: 'herolv', name: '이른 수련', desc: '새 계절에 영웅 레벨 +10으로 시작', max: 5, cost: lv => Math.ceil(5 * 2.2 ** lv) },
+    { id: 'log', name: '오래된 포자', desc: '통나무 수확 보상 1.5배', max: 6, cost: lv => Math.ceil(3 * 1.8 ** lv) },
+    { id: 'gold', name: '송로 냄새', desc: '황금 송로 보상 2배', max: 5, cost: lv => Math.ceil(3 * 2 ** lv) },
+    { id: 'evt', name: '북소리', desc: '돌발 이벤트 보상 1.5배', max: 6, cost: lv => Math.ceil(3 * 1.8 ** lv) },
+    { id: 'jar', name: '큰 항아리', desc: '항아리에 담는 양 1.5배', max: 6, cost: lv => Math.ceil(3 * 1.8 ** lv) },
+  ];
+  const PERK = Object.fromEntries(PERKS.map(x => [x.id, x])), SEASON_MIN = 1e12, SEASON_NAMES = ['봄', '여름', '가을', '겨울'];
+  /* ================= 의뢰 ================= */
+  const QUESTS = [
+    { type: 'click', min: 300, max: 900, text: n => `그루터기 ${n}번 누르기` }, { type: 'pet', min: 8, max: 20, text: n => `소동물 ${n}번 쓰다듬기` },
+    { type: 'harv', min: 12, max: 36, text: n => `통나무 버섯 ${n}개 따기` }, { type: 'rare', min: 3, max: 8, text: n => `드묾 이상의 버섯 ${n}개 따기` },
+    { type: 'stage', min: 1, max: 2, text: n => `스테이지 ${n}번 돌파` }, { type: 'raid', min: 1, max: 1, text: n => `레이드 ${n}번 다녀오기` },
+    { type: 'gold', min: 2, max: 4, text: n => `황금 송로 ${n}개 캐기` }, { type: 'give', min: 4, max: 10, text: n => `마을에 ${n}번 보태기` },
+    { type: 'evt', min: 1, max: 2, text: n => `돌발 이벤트 ${n}번 성공` }, { type: 'buy', min: 30, max: 90, text: n => `버섯밭·소동물 ${n}개 들이기` },
+    { type: 'jar', min: 1, max: 3, text: n => `숙성 항아리 ${n}번 열기` },
+  ];
+  const QUEST = Object.fromEntries(QUESTS.map(x => [x.type, x]));
+
   /* ================= 영웅 (턴제) ================= */
   // ap: 드는 행동력, cd: 다시 쓰기까지 턴, tg: 대상 (foe 적 / ally 동료 / down 쓰러진 동료 / none)
   const HEROES = {
@@ -163,7 +187,7 @@
   /* ================= 저장본 ================= */
   function fresh(now) {
     return { v: 3, mush: 0, total: 0, medals: 0, gens: GENS.map(() => 0), upg: [], nodes: [], heroes: Object.fromEntries(HERO_IDS.map(h => [h, { lv: 1 }])), party: DEFAULT_PARTY.slice(),
-      stage: 0, raid: { lv: 0, hp: raidHp(0) }, log: { slots: [] }, dex: {}, logUp: {}, town: {}, gold: null, nextGold: now + 50000, clickUntil: 0, prodUntil: 0, pets: {},
+      stage: 0, raid: { lv: 0, hp: raidHp(0) }, log: { slots: [] }, dex: {}, logUp: {}, town: {}, spore: 0, sporeAll: 0, seasons: 0, life: 0, perks: {}, evt: null, nextEvt: now + 200000, quests: [], stamp: 0, who: {}, jars: [null, null, null], gold: null, nextGold: now + 50000, clickUntil: 0, prodUntil: 0, pets: {},
       stats: { clicks: 0, golds: 0, pets: 0, wins: 0, started: now }, saved: now };
   }
   function fix(S, now) {
@@ -174,7 +198,8 @@
     S.heroes = Object.assign(F.heroes, S.heroes); S.stats = Object.assign(F.stats, S.stats); S.raid = Object.assign(F.raid, S.raid);
     if (!Array.isArray(S.party) || S.party.length !== 4 || S.party.some(h => !HEROES[h]) || new Set(S.party).size !== 4) S.party = DEFAULT_PARTY.slice();
     ['mush', 'total', 'medals', 'stage'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 });
-    if (!S.log || !Array.isArray(S.log.slots)) S.log = { slots: [] }; for (const k of ['dex', 'logUp', 'town']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
+    if (!S.log || !Array.isArray(S.log.slots)) S.log = { slots: [] }; for (const k of ['dex', 'logUp', 'town', 'perks', 'who']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
+    for (const k of ['spore', 'sporeAll', 'seasons', 'life', 'stamp']) if (!isFinite(S[k]) || S[k] < 0) S[k] = 0; if (!Array.isArray(S.jars)) S.jars = [null, null, null]; if (!Array.isArray(S.quests)) S.quests = []; S.quests = S.quests.filter(q => q && QUEST[q.type]); S.evt = null; if (!(S.nextEvt > now)) S.nextEvt = now + 120000 + rand() * 120000; fillQuests(S);
     S.gold = null; if (S.nextGold < now) S.nextGold = now + 20000 + rand() * 30000;
     return S;
   }
@@ -188,14 +213,15 @@
   const dexBonus = S => (dexFound(S) * 0.02 + SPECIES.reduce((n, x) => n + dexStars(S, x.id), 0) * 0.01) * (1 + 0.2 * tlv(S, 'library'));
   const hn = (S, ...ids) => ids.reduce((n, id) => n + (has(S, id) ? 1 : 0), 0);   // 연 쪽지 수
   const critX = S => CRIT_X + 2 * tlv(S, 'statue');
-  const globalMult = S => stageMult(S) * raidMult(S) * 1.25 ** hn(S, 'g1', 'g4') * 1.25 ** tlv(S, 'mill') * 1.3 ** tlv(S, 'harbor') * 1.5 ** countU(S, 'all') * (1 + dexBonus(S));
+  const plv = (S, id) => (S.perks && S.perks[id]) || 0;
+  const globalMult = S => (1 + 0.01 * (S.sporeAll || 0)) * 1.5 ** plv(S, 'gen') * stageMult(S) * raidMult(S) * 1.25 ** hn(S, 'g1', 'g4') * 1.25 ** tlv(S, 'mill') * 1.3 ** tlv(S, 'harbor') * 1.5 ** countU(S, 'all') * (1 + dexBonus(S));
   const genMult = (S, i) => 2 ** TIER_AT.reduce((n, _, k) => n + (hasU(S, `g${i}_${k}`) ? 1 : 0), 0);
   const genRate = (S, i) => GENS[i].rate * genMult(S, i) * globalMult(S);
   function baseMps(S) { let s = 0; for (let i = 0; i < GENS.length; i++) s += S.gens[i] * genRate(S, i); return s }
   const mps = (S, now) => baseMps(S) * (S.prodUntil > now ? 5 : 1);
   const resPct = S => S.upg.reduce((s, id) => s + (UPG[id].kind === 'res' ? UPG[id].pct : 0), 0) / 100;
   const chorusMult = (S, n) => 1 + (0.25 + (has(S, 'c2') ? 0.15 : 0)) * Math.max(0, n - 1);
-  function clickValue(S, now, n) { return ((2 ** countU(S, 'click')) * globalMult(S) * 1.5 ** hn(S, 'g2', 'g5') * 1.5 ** tlv(S, 'bakery') + baseMps(S) * resPct(S)) * chorusMult(S, n || 1) * (S.clickUntil > now ? 10 : 1) }
+  function clickValue(S, now, n) { return ((2 ** countU(S, 'click')) * globalMult(S) * 1.5 ** hn(S, 'g2', 'g5') * 1.5 ** tlv(S, 'bakery') * 2 ** plv(S, 'click') * (S.evt && S.evt.k === 'rain' && S.evt.until > now ? 4 : 1) + baseMps(S) * resPct(S)) * chorusMult(S, n || 1) * (S.clickUntil > now ? 10 : 1) }
   function earn(S, x) { S.mush += x; S.total += x }
   function farmTick(S, now, dt) {
     if (dt > 0) earn(S, mps(S, now) * dt);
@@ -203,21 +229,21 @@
     if (!S.gold && now >= S.nextGold) { S.gold = { id: Math.floor(rand() * 1e9), x: 0.2 + rand() * 0.6, y: 0.55 + rand() * 0.25, until: now + 12000 }; S.nextGold = now + (70000 + rand() * 70000) * 0.88 ** tlv(S, 'bell'); return 'gold' }
     return null;
   }
-  function clicks(S, now, n, c, chorusN) { const v = clickValue(S, now, chorusN), got = v * (n - c) + v * critX(S) * c; earn(S, got); S.stats.clicks += n; return got }
+  function clicks(S, now, n, c, chorusN) { const v = clickValue(S, now, chorusN), got = v * (n - c) + v * critX(S) * c; earn(S, got); S.stats.clicks += n; bump(S, 'click', n); return got }
   const genCost = (i, own, q) => { const c = GENS[i].cost * GROW ** own; return q === 1 ? c : c * (GROW ** q - 1) / (GROW - 1) };
   function maxBuy(i, own, money) { const c = GENS[i].cost * GROW ** own; return money < c ? 0 : Math.max(1, Math.floor(Math.log(money * (GROW - 1) / c + 1) / Math.log(GROW))) }
   function buyGen(S, i, q) {
     if (!(i >= 0 && i < GENS.length)) return '없는 것이에요'; q = q === 'max' ? maxBuy(i, S.gens[i], S.mush) : Math.max(1, Math.min(1000, q | 0));
     if (!q) return '버섯이 모자라요'; const c = genCost(i, S.gens[i], q); if (S.mush < c) return '버섯이 모자라요';
-    S.mush -= c; S.gens[i] += q; return { q };
+    S.mush -= c; S.gens[i] += q; bump(S, 'buy', q); return { q };
   }
   function buyUpg(S, id) { const u = UPG[id]; if (!u || hasU(S, id)) return '이미 샀어요'; if (!u.req(S)) return '아직 열리지 않았어요'; if (S.mush < u.cost) return '버섯이 모자라요'; S.mush -= u.cost; S.upg.push(id); return { u } }
   function lvHero(S, id) { const H = S.heroes[id]; if (!H) return '없는 영웅이에요'; const c = lvCost(H.lv); if (S.mush < c) return '버섯이 모자라요'; S.mush -= c; H.lv++; return { lv: H.lv } }
-  function pet(S, now, i) { if (!(S.gens[i] > 0) || GENS[i].kind !== 'a') return null; if ((S.pets[i] || 0) > now) return null; S.pets[i] = now + PET_CD; const got = Math.max(clickValue(S, now, 1) * 8, genRate(S, i) * S.gens[i] * 6) * 1.5 ** tlv(S, 'garden'); earn(S, got); S.stats.pets++; return { got } }
+  function pet(S, now, i) { if (!(S.gens[i] > 0) || GENS[i].kind !== 'a') return null; if ((S.pets[i] || 0) > now) return null; S.pets[i] = now + PET_CD; const got = Math.max(clickValue(S, now, 1) * 8, genRate(S, i) * S.gens[i] * 6) * 1.5 ** tlv(S, 'garden'); earn(S, got); S.stats.pets++; bump(S, 'pet', 1); return { got } }
   function pickGold(S, now, id) {
-    if (!S.gold || S.gold.id !== id) return null; S.gold = null; S.stats.golds++;
+    if (!S.gold || S.gold.id !== id) return null; S.gold = null; S.stats.golds++; bump(S, 'gold', 1);
     const k = Math.floor(rand() * 3);
-    if (k === 0) { const amt = Math.max(baseMps(S) * 120, clickValue(S, now, 1) * 40, 25) * 1.5 ** tlv(S, 'wellt'); earn(S, amt); return { name: '송로 대풍년', amt } }
+    if (k === 0) { const amt = Math.max(baseMps(S) * 120, clickValue(S, now, 1) * 40, 25) * 1.5 ** tlv(S, 'wellt') * 2 ** plv(S, 'gold'); earn(S, amt); return { name: '송로 대풍년', amt } }
     if (k === 1) { S.clickUntil = now + 12000; return { name: '신들린 손놀림', desc: '12초 동안 누르기 ×10' } }
     S.prodUntil = now + 30000; return { name: '버섯 잔치', desc: '30초 동안 수확 ×5' };
   }
@@ -227,7 +253,7 @@
   function rollSpecies(S) { const k = lup(S, 'rare'), w = RAR_W.map((x, r) => x * (1 + 0.35 * k * r)); let t = rand() * w.reduce((a, b) => a + b, 0), r = 0; for (; r < 3; r++) { t -= w[r]; if (t < 0) break } const pool = SPECIES.filter(x => x.rar === r); return pool[Math.floor(rand() * pool.length)].id }
   function plant(S, at) { const sp = rollSpecies(S); return { sp, at, dur: Math.round((240 + rand() * 120) * (1 + SP[sp].rar * 0.8) * 0.85 ** lup(S, 'speed') * 0.9 ** tlv(S, 'clock') * 1000) } }
   const ripe = (sl, now) => !!sl && now >= sl.at + sl.dur;
-  function reap(S, sl) { const X = SP[sl.sp], first = !(S.dex[sl.sp] > 0); S.dex[sl.sp] = (S.dex[sl.sp] || 0) + 1; const got = Math.max(baseMps(S) * 8, 15) * RAR_PAY[X.rar] * (first ? 10 : 1) * 1.5 ** lup(S, 'feed') * (has(S, 'g6') ? 2 : 1); earn(S, got); return { sp: sl.sp, got, first } }
+  function reap(S, sl) { const X = SP[sl.sp], first = !(S.dex[sl.sp] > 0); S.dex[sl.sp] = (S.dex[sl.sp] || 0) + 1; const got = Math.max(baseMps(S) * 8, 15) * RAR_PAY[X.rar] * (first ? 10 : 1) * 1.5 ** lup(S, 'feed') * (has(S, 'g6') ? 2 : 1) * 1.5 ** plv(S, 'log'); earn(S, got); bump(S, 'harv', 1); if (X.rar >= 1) bump(S, 'rare', 1); return { sp: sl.sp, got, first } }
   // 빈 자리에 심고, 수확 바구니가 있으면 다 자란 것을 따고 그 자리에서 다시 키운다
   function logTick(S, now) {
     const n = logSlots(S), sl = S.log.slots, out = []; while (sl.length < n) sl.push(null); const auto = lup(S, 'auto') > 0;
@@ -241,8 +267,40 @@
   function give(S, id, frac) {
     const T = TOWNS[id]; if (!T) return '없는 건물이에요'; const t = S.town[id] || (S.town[id] = { lv: 0, paid: 0 }); if (t.lv >= T.max) return '다 지었어요';
     const need = townCost(id, t.lv) - t.paid, amt = Math.min(need, S.mush * Math.max(0.01, Math.min(1, frac || 0.25))); if (amt < 1) return '버섯이 모자라요';
-    S.mush -= amt; t.paid += amt; let up = false; if (t.paid >= townCost(id, t.lv) - 0.5) { t.lv++; t.paid = 0; up = true } return { amt, up, lv: t.lv };
+    S.mush -= amt; t.paid += amt; bump(S, 'give', 1); let up = false; if (t.paid >= townCost(id, t.lv) - 0.5) { t.lv++; t.paid = 0; up = true } return { amt, up, lv: t.lv };
   }
+  // ---- 의뢰: 셋이 걸려 있고, 다 채워 보상을 받으면 새 의뢰로 바뀐다. 도장 셋마다 훈장 하나
+  function fillQuests(S) { let g = 0; while (S.quests.length < 3 && g++ < 30) { const Q = QUESTS[Math.floor(rand() * QUESTS.length)]; if (S.quests.some(q => q.type === Q.type)) continue; if (Q.type === 'raid' && !(S.stage >= 5)) continue; S.quests.push({ type: Q.type, need: Q.min + Math.floor(rand() * (Q.max - Q.min + 1)), have: 0 }) } }
+  function bump(S, type, n) { if (!S.quests) return; for (const q of S.quests) if (q.type === type && q.have < q.need) q.have = Math.min(q.need, q.have + n) }
+  function claim(S, i) { const q = S.quests[i]; if (!q || q.have < q.need) return '아직 다 못 했어요'; const mush = Math.max(baseMps(S) * 600, 2000); earn(S, mush); S.stamp++; const medal = S.stamp % 3 === 0 ? 1 : 0; S.medals += medal; S.quests.splice(i, 1); fillQuests(S); return { mush, medal, text: QUEST[q.type].text(q.need) } }
+  // 누가 얼마나 했는지 (기여 순위)
+  function credit(S, cid, name, key, n) { const w = S.who[cid] || (S.who[cid] = { name, click: 0, give: 0, harv: 0, evt: 0 }); w.name = name; w[key] = (w[key] || 0) + n }
+  // ---- 돌발 이벤트: 멧돼지 습격(다 같이 눌러 쫓아낸다), 버섯 비(다 같이 눌러 주워 담는다)
+  function evtTick(S, now, P) {
+    P = Math.max(1, P | 0); const e = S.evt;
+    if (e && now >= e.until) { S.evt = null; S.nextEvt = now + (240 + rand() * 240) * 1000; return { end: true, win: false, k: e.k, cnt: e.cnt, goal: e.goal } }
+    if (!e && now >= S.nextEvt && S.total >= 5000) { const k = rand() < 0.5 ? 'boar' : 'rain'; S.evt = k === 'boar' ? { k, id: Math.floor(rand() * 1e9), until: now + 30000, goal: 60 + 50 * P, cnt: 0, by: {}, P } : { k, id: Math.floor(rand() * 1e9), until: now + 25000, goal: 50 + 40 * P, cnt: 0, by: {}, P }; return { start: true, k } }
+    return null;
+  }
+  function evtHit(S, now, cid, n) {
+    const e = S.evt; if (!e || now >= e.until) return null; e.cnt += n; e.by[cid] = (e.by[cid] || 0) + n; if (e.cnt < e.goal) return null;
+    const reward = Math.max(baseMps(S) * (e.k === 'boar' ? 300 : 200), 300) * (1 + 0.25 * (e.P - 1)) * 1.5 ** plv(S, 'evt'); earn(S, reward); bump(S, 'evt', 1);
+    const top = Object.keys(e.by).sort((a, b) => e.by[b] - e.by[a])[0]; S.evt = null; S.nextEvt = now + (240 + rand() * 240) * 1000; return { end: true, win: true, k: e.k, reward, top, by: e.by };
+  }
+  // ---- 숙성 항아리: 버섯을 담가 두면 오래 둘수록 불어난다. 30분이 지나야 불어나기 시작한다
+  const jarMult = h => h < 0.5 ? 1 : 1 + 1.1 * Math.min(48, h) ** 0.62;
+  const jarCap = S => Math.max(baseMps(S) * 600, 1000) * 1.5 ** plv(S, 'jar');
+  function jarPut(S, now, i, frac) { if (!(i >= 0 && i < 3)) return '없는 항아리예요'; if (S.jars[i]) return '이미 담가 두었어요'; const amt = Math.min(S.mush * Math.max(0.05, Math.min(1, frac || 0.5)), jarCap(S)); if (amt < 1) return '버섯이 모자라요'; S.mush -= amt; S.jars[i] = { amt, at: now }; return { amt } }
+  function jarOpen(S, now, i) { const j = S.jars[i]; if (!j) return '빈 항아리예요'; const h = (now - j.at) / 3.6e6, m = jarMult(h), lucky = h >= 0.5 && rand() < 0.1, got = j.amt * m * (lucky ? 2 : 1); earn(S, got); S.jars[i] = null; if (h >= 0.5) bump(S, 'jar', 1); return { got, m, lucky, h } }
+  // ---- 계절 넘기기: 농장을 처음으로 되돌리고 포자를 받는다. 도감, 통나무, 마을, 계획판, 훈장, 의뢰는 남는다
+  const sporeGain = S => S.total < SEASON_MIN ? 0 : Math.floor(10 * (S.total / SEASON_MIN) ** 0.33);
+  function newSeason(S, now) {
+    const g = sporeGain(S); if (g < 1) return `이번 계절에 버섯을 ${fmt(SEASON_MIN)} 넘게 모아야 넘길 수 있어요`;
+    S.spore += g; S.sporeAll += g; S.seasons++; S.life += S.total; const st = plv(S, 'start'); S.mush = st ? 1e4 * 10 ** (st - 1) : 0; S.total = S.mush;
+    S.gens = GENS.map(() => 0); S.upg = []; for (const h in S.heroes) S.heroes[h].lv = 1 + 10 * plv(S, 'herolv'); S.stage = 0; S.raid = { lv: 0, hp: raidHp(0) };
+    S.gold = null; S.nextGold = now + 50000; S.clickUntil = 0; S.prodUntil = 0; S.pets = {}; S.jars = [null, null, null]; S.evt = null; S.nextEvt = now + 200000; return { g };
+  }
+  function buyPerk(S, id) { const P = PERK[id]; if (!P) return '없는 것이에요'; const lv = plv(S, id); if (lv >= P.max) return '끝까지 올렸어요'; const c = P.cost(lv); if (S.spore < c) return '포자가 모자라요'; S.spore -= c; S.perks[id] = lv + 1; return { lv: lv + 1 } }
   function openNode(S, id) { if (!NODE[id] || !nodeOpen(S, id)) return '아직 열 수 없어요'; if (S.medals < NODE[id].cost) return '훈장이 모자라요'; S.medals -= NODE[id].cost; S.nodes.push(id); return { id } }
   function setParty(S, slot, hero) { if (!HEROES[hero] || !(slot >= 0 && slot < 4)) return '잘못된 자리예요'; const cur = S.party.indexOf(hero); if (cur >= 0) S.party[cur] = S.party[slot]; S.party[slot] = hero; return true }
   const lanternMax = (S, kind) => (kind === 'raid' ? 8 : 10) + (has(S, 's1') ? 2 : 0) + (has(S, 's4') ? 1 : 0) + tlv(S, 'lamp');
@@ -253,8 +311,8 @@
     const n = kind === 'raid' ? raidScale(S.raid.lv) : S.stage + 1;
     const B = { kind, n, lv: S.raid.lv, turn: 1, phase: 'party', lantern: lanternMax(S, kind), lmax: lanternMax(S, kind), heroes: [], foes: [], q: [], ev: [], nid: 1, ei: 0, dealt: 0, end: null, auto: {},
       mod: { basic: 1.25 ** hn(S, 'a1', 'a4'), crit: 0.05 + 0.06 * hn(S, 'a2', 'a5'), skill: 1.3 ** hn(S, 'a3', 'a6'), flank: 0.15 + 0.1 * hn(S, 'c1', 'c4'), raid: 1.25 ** hn(S, 'c3', 'c6') } };
-    S.party.forEach((id, slot) => { const H = HEROES[id], lv = S.heroes[id].lv, mhp = Math.round(H.hp * lvMult(lv) * (has(S, 's2') ? 1.2 : 1) * (has(S, 's5') ? 1.2 : 1) * (has(S, 's6') ? 1.3 : 1) * (1 + 0.1 * tlv(S, 'spa')));
-      B.heroes.push({ id, slot, lv, hp: mhp, mhp, atk: H.atk * lvMult(lv) * (1 + 0.08 * tlv(S, 'dojo')), ap: AP + (has(S, 's3') ? 1 : 0), cd: [0, 0, 0], down: 0, bind: 0, slow: 0, buf: {}, owner: (owners && owners[id]) || hostCid || null, done: false }) });
+    S.party.forEach((id, slot) => { const H = HEROES[id], lv = S.heroes[id].lv, mhp = Math.round(H.hp * lvMult(lv) * (has(S, 's2') ? 1.2 : 1) * (has(S, 's5') ? 1.2 : 1) * (has(S, 's6') ? 1.3 : 1) * (1 + 0.1 * tlv(S, 'spa')) * (1 + 0.15 * plv(S, 'hero')));
+      B.heroes.push({ id, slot, lv, hp: mhp, mhp, atk: H.atk * lvMult(lv) * (1 + 0.08 * tlv(S, 'dojo')) * (1 + 0.15 * plv(S, 'hero')), ap: AP + (has(S, 's3') ? 1 : 0), cd: [0, 0, 0], down: 0, bind: 0, slow: 0, buf: {}, owner: (owners && owners[id]) || hostCid || null, done: false }) });
     const list = kind === 'raid' ? ['ivy'] : stageFoes(n);
     list.forEach(t => B.foes.length < 5 ? spawn(B, t, S) : B.q.push(t));
     plan(B); B.ev.push({ k: 'start' });
@@ -411,7 +469,7 @@
   // 전투 결과를 저장본에 반영
   function applyBattle(S, B) {
     const win = B.end.why === 'win', out = { kind: B.kind, win, n: B.n, turn: B.end.turn, mush: 0, medals: 0, dealt: Math.round(B.dealt), text: '' };
-    const base = Math.max(baseMps(S) * 90, 30 * sHp(B.n));
+    const base = Math.max(baseMps(S) * 90, 30 * sHp(B.n)); if (B.kind === 'raid') bump(S, 'raid', 1); else if (win) bump(S, 'stage', 1);
     if (B.kind === 'stage') {
       if (win) { S.stage = B.n; S.stats.wins++; out.mush = base * (B.n % 5 === 0 ? 4 : 1); if (B.n % 5 === 0) out.medals = 1; out.text = `스테이지 ${B.n} 돌파! 버섯 수확이 영원히 8% 늘어요` }
       else out.text = '이번에는 물러났어요. 농장에서 더 키우고 다시 도전해요';
@@ -433,7 +491,7 @@
     return (s.includes('.') ? s.replace(/\.?0+$/, '') : s) + UNITS[u];
   }
 
-  const RULES = { critX, SPECIES, SP, RAR_NAME, STAR_AT, LOG_UPS, LOGUP, TOWN, TOWNS, townCost, tlv, lup, dexFound, dexStars, dexBonus, logSlots, ripe, logTick, harvest, harvestAll, buyLogUp, give, GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, CHORUS_WINDOW, PET_CD, HEROES, HERO_IDS, DEFAULT_PARTY, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
+  const RULES = { PERKS, PERK, SEASON_MIN, SEASON_NAMES, QUESTS, QUEST, plv, fillQuests, bump, claim, credit, evtTick, evtHit, jarMult, jarCap, jarPut, jarOpen, sporeGain, newSeason, buyPerk, critX, SPECIES, SP, RAR_NAME, STAR_AT, LOG_UPS, LOGUP, TOWN, TOWNS, townCost, tlv, lup, dexFound, dexStars, dexBonus, logSlots, ripe, logTick, harvest, harvestAll, buyLogUp, give, GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, CHORUS_WINDOW, PET_CD, HEROES, HERO_IDS, DEFAULT_PARTY, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
     lvMult, lvCost, regionOf, stageFoes, raidHp, raidScale, sHp, sAtk, has, hasU, nodeOpen, fresh, fix, stageMult, raidMult, globalMult, genMult, genRate, baseMps, mps, clickValue, chorusMult,
     farmTick, clicks, genCost, maxBuy, buyGen, buyUpg, lvHero, pet, pickGold, offline, openNode, setParty, lanternMax, raidOpen,
     startBattle, targets, order, foeShield, foeWeak, act, endTurn, partyDone, beginEnemy, enemyStep, aiAct, applyBattle, fmt };

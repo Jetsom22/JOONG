@@ -69,7 +69,7 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-const VER = '20261216-231431';   // 판 번호. ver.txt 와 같다
+const VER = '20261218-000500';   // 판 번호. ver.txt 와 같다
 let EX = null, LOG = [], PRES = {}, seenBid = 0;   // 원정 모집 상태, 소식, 다른 사람의 위치
 let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
@@ -104,7 +104,7 @@ function dur(s) { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.fl
 function show(name) {
   scr = name; setTimeout(renderChat, 0); document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
   shopKey = ''; hudKey = ''; nums = []; parts = [];
-  if (name === 'title') renderTitle(); if (name === 'base') renderFarm(); if (name === 'prep') renderPrep(); if (name === 'battle') updateHud(); if (name === 'result') renderResult(); if (name === 'board') renderBoard(); if (name === 'log') renderLog();
+  if (name === 'title') renderTitle(); if (name === 'base') renderFarm(); if (name === 'prep') renderPrep(); if (name === 'battle') updateHud(); if (name === 'result') renderResult(); if (name === 'board') renderBoard(); if (name === 'log') renderLog(); if (name === 'hall') renderHall();
 }
 let goTo = null;   // 화면을 바꾸는 중이면 가려는 곳
 function go(name, cb) { const f = $('#fade'); f.classList.add('on'); goTo = name; setTimeout(() => { if (cb) cb(); if (goTo === name) goTo = null; else return; show(name); sendCur(true); if (NET.mode === 'host') sendState(); requestAnimationFrame(() => f.classList.remove('on')) }, 230) }
@@ -139,7 +139,7 @@ function renderFarm() {
   $('#mushRate').textContent = `초당 ${fmt(R.mps(g, t))} · 한 번에 ${fmt(R.clickValue(g, t, n))}`;
   let b = ''; if (g.clickUntil > t) b += `<span>신들린 손놀림 ×10 · ${Math.ceil((g.clickUntil - t) / 1000)}초</span>`; if (g.prodUntil > t) b += `<span>버섯 잔치 ×5 · ${Math.ceil((g.prodUntil - t) / 1000)}초</span>`; if (n > 1) b += `<span>합창 ×${R.chorusMult(g, n).toFixed(2)}</span>`;
   if ($('#farmBuffs').innerHTML !== b) $('#farmBuffs').innerHTML = b;
-  const ST = { base: '농장', prep: '원정 준비', battle: '전투 중', result: '전투 결과', board: '계획판', log: '통나무' }, pl = players(), ph = NET.mode === 'solo' ? '' : pl.map(p => { const pr = PRES[p.cid], st = p.cid === CID ? scr : pr && now() - pr.t < 8000 ? pr.s : ''; return `<span class="${p.last > t - R.CHORUS_WINDOW ? 'on' : ''}" style="--pc:${p.color}">${esc(p.name)}${p.cid === CID ? ' (나)' : ''}${ST[st] ? ' · ' + ST[st] : ''}</span>` }).join('');
+  const ST = { base: '농장', prep: '원정 준비', battle: '전투 중', result: '전투 결과', board: '계획판', log: '통나무', hall: '회관' }, pl = players(), ph = NET.mode === 'solo' ? '' : pl.map(p => { const pr = PRES[p.cid], st = p.cid === CID ? scr : pr && now() - pr.t < 8000 ? pr.s : ''; return `<span class="${p.last > t - R.CHORUS_WINDOW ? 'on' : ''}" style="--pc:${p.color}">${esc(p.name)}${p.cid === CID ? ' (나)' : ''}${ST[st] ? ' · ' + ST[st] : ''}</span>` }).join('');
   if ($('#farmPlayers').innerHTML !== ph) $('#farmPlayers').innerHTML = ph;
   $('#farmHint').classList.toggle('hidden', g.stats.clicks >= 5);
   $('#roomTag').classList.toggle('hidden', NET.mode === 'solo');
@@ -167,6 +167,11 @@ function renderFarm() {
     const av = R.UPGRADES.filter(u => !R.hasU(g, u.id) && u.req(g)).sort((a, b) => a.cost - b.cost), key = 'u' + av.map(u => u.id).join();
     if (key !== shopKey) { shopKey = key; list.innerHTML = (av.length ? av.map(u => `<div class="row">${u.kind === 'tier' ? genIcon(u.icon) : glyph(u.kind === 'click' ? 'touch' : u.kind === 'all' ? 'fullmoon' : 'mist')}<div><b style="font-size:23px">${u.name}</b><p>${u.desc}</p></div><button class="buy" data-act="upg" data-id="${u.id}">${fmt(u.cost)}<small>사기</small></button></div>`).join('') : '<div class="shopNote">지금 살 수 있는 강화가 없어요. 버섯밭이나 소동물을 10, 25, 50, 100씩 채우면 새 강화가 열려요.</div>') }
     list.querySelectorAll('.buy[data-id]').forEach(bt => { bt.disabled = g.mush < R.UPG[bt.dataset.id].cost });
+  } else if (ui.tab === 'season') {
+    const gain = R.sporeGain(g), key = 's' + R.PERKS.map(P => R.plv(g, P.id)).join() + (g.seasons | 0);
+    if (key !== shopKey) { shopKey = key; list.innerHTML = `<div class="seasonBox"><b class="disp">${R.SEASON_NAMES[(g.seasons | 0) % 4]} · ${(g.seasons | 0) + 1}번째 계절</b><p id="seaInfo"></p><button class="buy" data-act="season" id="seaBtn"></button></div>` + R.PERKS.map(P => `<div class="row" data-p="${P.id}">${glyph('fullmoon')}<div><b style="font-size:24px">${P.name}</b><em></em><p>${P.desc}</p></div><button class="buy" data-act="perk" data-id="${P.id}"></button></div>`).join('') + '<div class="shopNote">계절을 넘기면 버섯, 버섯밭·소동물, 강화, 영웅 레벨, 스테이지가 처음으로 돌아가고 포자를 받는다. 도감, 통나무, 마을, 계획판, 훈장, 의뢰는 남는다. 포자는 가지고만 있어도 하나에 수확 +1%.</div>' }
+    $('#seaInfo').innerHTML = `포자 <b>${fmt(g.spore || 0)}</b> · 지금까지 ${fmt(g.sporeAll || 0)}개 (수확 +${fmt(g.sporeAll || 0)}%)<br>이번 계절에 모은 버섯 ${fmt(g.total)}`; const sb2 = $('#seaBtn'); sb2.disabled = gain < 1; const sh = gain < 1 ? `${fmt(R.SEASON_MIN)}부터<small>넘길 수 있어요</small>` : `포자 +${fmt(gain)}<small>계절 넘기기</small>`; if (sb2.innerHTML !== sh) sb2.innerHTML = sh;
+    list.querySelectorAll('.row[data-p]').forEach(r => { const P = R.PERK[r.dataset.p], lv = R.plv(g, P.id), mx = lv >= P.max, c = P.cost(lv); r.querySelector('em').textContent = `${lv}/${P.max}`; const bt = r.querySelector('.buy'); bt.disabled = mx || (g.spore || 0) < c; const h = mx ? '끝' : `포자 ${fmt(c)}<small>익히기</small>`; if (bt.innerHTML !== h) bt.innerHTML = h });
   } else if (ui.tab === 'town') {
     const key = 't' + R.TOWN.map(T => R.tlv(g, T.id)).join();
     if (key !== shopKey) { shopKey = key; list.innerHTML = R.TOWN.map(T => `<div class="row" data-t="${T.id}"><svg class="ic" viewBox="0 0 72 72"><rect width="72" height="72" fill="#ead9b2"/><path d="M12 36 L36 12 L60 36 V62 H12Z" fill="${{ bell: '#e8b03a', mill: '#c9a06a', inn: '#c8432a', dojo: '#8a5c3a', spa: '#7fb0e0', market: '#d9903a', library: '#6b4fa0', lamp: '#f2c84b', bakery: '#e9b97a', garden: '#ff8fb3', clock: '#5a6a8a', wellt: '#3f9fb0', statue: '#f2c84b', harbor: '#2f5f8a' }[T.id]}" stroke="#2b2118" stroke-width="3"/><rect x="29" y="42" width="14" height="20" fill="#2b2118"/></svg><div><b style="font-size:24px">${T.name}</b><em></em><p></p><span class="tbar"><i></i></span></div><button class="buy" data-act="give" data-id="${T.id}"></button></div>`).join('') + '<div class="shopNote">모은 버섯을 다 같이 보태 마을을 짓는다. 한 번 누르면 가진 버섯의 4분의 1을 보탠다. 다 차면 건물이 한 단계 오르고 효과는 영원히 남는다.</div>' }
@@ -178,6 +183,7 @@ function renderFarm() {
     if (key !== shopKey) { shopKey = key; list.innerHTML = R.HERO_IDS.map(h => { const H = R.HEROES[h]; return `<div class="row" data-h="${h}" data-tip="${esc(`<b>${H.name} · ${H.cls}</b>${H.skills.map(s => `<em>${s.name} (행동력 ${s.ap})</em> ${s.desc}`).join('<br>')}`)}"><img class="ic" src="${FACE(h)}" alt=""><div><b>${H.name}</b><em></em><p></p></div><button class="buy" data-act="lv" data-id="${h}"></button></div>` }).join('') + '<div class="shopNote">버섯을 먹여 영웅을 키우면 스테이지와 레이드에서 더 강해져요. 편성은 도전 준비 화면에서 바꿔요.</div>' }
     list.querySelectorAll('.row[data-h]').forEach(r => { const h = r.dataset.h, H = R.HEROES[h], lv = g.heroes[h].lv, c = R.lvCost(lv); r.querySelector('em').textContent = 'Lv ' + lv; r.querySelector('p').textContent = `${H.cls} · 체력 ${fmt(H.hp * R.lvMult(lv))} · 공격 ${fmt(H.atk * R.lvMult(lv))}${g.party.includes(h) ? ' · 편성 중' : ''}`; const bt = r.querySelector('.buy'); bt.disabled = g.mush < c; const t2 = `${fmt(c)}<small>레벨 올리기</small>`; if (bt.innerHTML !== t2) bt.innerHTML = t2 });
   }
+  $('#hallDot').classList.toggle('hidden', !((g.quests || []).some(q => q.have >= q.need) || (g.jars || []).some(j => j && t - j.at >= 1.8e6)));
   { const tn = now(); $('#logDot').classList.toggle('hidden', !(g.log && g.log.slots.some(sl => R.ripe(sl, tn)))) }
   $('#upDot').classList.toggle('hidden', ui.tab === 'ups' || !R.UPGRADES.some(u => !R.hasU(g, u.id) && u.req(g) && g.mush >= u.cost));
   $('#heroDot').classList.toggle('hidden', ui.tab === 'heroes' || !g.party.some(h => g.mush >= R.lvCost(g.heroes[h].lv) * 3));
@@ -190,17 +196,35 @@ function doFarm(a, cid) {
   if (a.t === 'buy') { r = R.buyGen(S, a.i | 0, a.q === 'max' ? 'max' : (a.q | 0) || 1); if (typeof r !== 'string') { SND.play('buy'); flashRow(`.row[data-i="${a.i | 0}"]`); spritesKey = ''; const G = R.GENS[a.i | 0]; logAdd(`${nameOf(cid)}님이 ${ul(G.name)} ${G.kind === 'a' ? '데려왔어요' : '들였어요'}`) } }
   else if (a.t === 'upg') { r = R.buyUpg(S, String(a.id)); if (typeof r !== 'string') { SND.play('lv'); logAdd(`${nameOf(cid)}님이 강화 「${R.UPG[a.id].name}」을 샀어요`) } }
   else if (a.t === 'lv') { r = R.lvHero(S, String(a.id)); if (typeof r !== 'string') { SND.play('buy'); flashRow(`.row[data-h="${a.id}"]`); logAdd(`${nameOf(cid)}님이 ${R.HEROES[a.id].name}의 레벨을 올렸어요`) } }
-  else if (a.t === 'harv' || a.t === 'harvAll') { const list = a.t === 'harv' ? [R.harvest(S, t, a.i | 0)].filter(Boolean) : R.harvestAll(S, t); if (!list.length) return null; list.filter(x => x.first).forEach(x => logAdd(`${nameOf(cid)}님이 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); if (cid === CID) harvFx(list); else hostSend({ to: cid, d: { t: 'hfx', r: list } }); saveSoon(); sendState(); if (scr === 'log') renderLog(); return list }
+  else if (a.t === 'harv' || a.t === 'harvAll') { const list = a.t === 'harv' ? [R.harvest(S, t, a.i | 0)].filter(Boolean) : R.harvestAll(S, t); if (!list.length) return null; R.credit(S, cid, nameOf(cid), 'harv', list.length); list.filter(x => x.first).forEach(x => logAdd(`${nameOf(cid)}님이 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); if (cid === CID) harvFx(list); else hostSend({ to: cid, d: { t: 'hfx', r: list } }); saveSoon(); sendState(); if (scr === 'log') renderLog(); return list }
   else if (a.t === 'logUp') { r = R.buyLogUp(S, String(a.k)); if (typeof r !== 'string') { SND.play('lv'); logAdd(`${nameOf(cid)}님이 통나무를 가꿨어요: ${R.LOGUP[a.k].name}`); R.logTick(S, t); if (scr === 'log') renderLog() } }
-  else if (a.t === 'give') { r = R.give(S, String(a.id), .25); if (typeof r !== 'string') { SND.play('buy'); const T = R.TOWNS[a.id]; logAdd(r.up ? `${T.name} Lv ${r.lv} 완성! (${nameOf(cid)}님이 마지막 버섯을 보탰어요)` : `${nameOf(cid)}님이 ${T.name}에 ${fmt(r.amt)} 보탰어요`); if (r.up) { hostSend({ to: '*', d: { t: 'townfx', name: T.name, lv: r.lv } }); townFx(T.name, r.lv) } } }
+  else if (a.t === 'season') { if (EX || (B && !B.end)) return '원정이 끝난 뒤에 넘길 수 있어요'; r = R.newSeason(S, t); if (typeof r !== 'string') { spritesKey = ''; shopKey = ''; logAdd(`${nameOf(cid)}님이 계절을 넘겼어요. 포자 +${fmt(r.g)}`); hostSend({ to: '*', d: { t: 'seasonfx', g: r.g } }); seasonFx(r.g); save(); srvSave() } }
+  else if (a.t === 'perk') { r = R.buyPerk(S, String(a.id)); if (typeof r !== 'string') { SND.play('lv'); logAdd(`${nameOf(cid)}님이 포자로 「${R.PERK[a.id].name}」을 익혔어요`) } }
+  else if (a.t === 'claim') { r = R.claim(S, a.i | 0); if (typeof r !== 'string') { SND.play('win'); logAdd(`${nameOf(cid)}님이 의뢰를 끝냈어요: ${r.text}${r.medal ? ' · 훈장 +1' : ''}`); tell(cid, `의뢰 보상 +${fmt(r.mush)}${r.medal ? ' · 훈장 +1' : ''}`) } }
+  else if (a.t === 'jarPut') { r = R.jarPut(S, t, a.i | 0, +a.f || .5); if (typeof r !== 'string') { SND.play('buy'); logAdd(`${nameOf(cid)}님이 항아리에 ${fmt(r.amt)} 담갔어요`) } }
+  else if (a.t === 'jarOpen') { r = R.jarOpen(S, t, a.i | 0); if (typeof r !== 'string') { SND.play(r.m > 1 ? 'win' : 'buy'); if (r.m > 1) logAdd(`${nameOf(cid)}님이 ${r.h >= 1 ? Math.floor(r.h) + '시간' : Math.floor(r.h * 60) + '분'} 묵힌 항아리를 열었어요: +${fmt(r.got)}${r.lucky ? ' · 대박!' : ''}`); tell(cid, r.m > 1 ? `잘 익었어요! ×${(r.m * (r.lucky ? 2 : 1)).toFixed(2)} · +${fmt(r.got)}${r.lucky ? ' · 대박!' : ''}` : '덜 익어서 담근 만큼만 돌려받았어요') } }
+  else if (a.t === 'give') { r = R.give(S, String(a.id), .25); if (typeof r !== 'string') { R.credit(S, cid, nameOf(cid), 'give', r.amt); SND.play('buy'); const T = R.TOWNS[a.id]; logAdd(r.up ? `${T.name} Lv ${r.lv} 완성! (${nameOf(cid)}님이 마지막 버섯을 보탰어요)` : `${nameOf(cid)}님이 ${T.name}에 ${fmt(r.amt)} 보탰어요`); if (r.up) { hostSend({ to: '*', d: { t: 'townfx', name: T.name, lv: r.lv } }); townFx(T.name, r.lv) } } }
   else if (a.t === 'pet') { r = R.pet(S, t, a.i | 0); if (r) { petFx(a.i | 0, r.got); hostSend({ to: '*', d: { t: 'petfx', i: a.i | 0, got: r.got } }) } return r }
   else if (a.t === 'gold') { r = R.pickGold(S, t, a.id | 0); if (r) { goldFx(r); hostSend({ to: '*', d: { t: 'goldfx', r } }); logAdd(`${nameOf(cid)}님이 황금 송로를 캤어요: ${r.name}`) } return r }
   if (typeof r !== 'string') { saveSoon(); renderFarm(); sendState() }
   return r;
 }
 let saveT; function saveSoon() { clearTimeout(saveT); saveT = setTimeout(save, 800) }
+function tell(cid, x) { if (cid === CID) toast(x); else hostSend({ to: cid, d: { t: 'toast', x } }) }
+function seasonFx(g) { SND.play('win'); spritesKey = ''; shopKey = ''; banner('새 계절!', '포자 +' + fmt(g), 2600); openOv('') }
 function harvFx(list) { SND.play('buy'); const sum = list.reduce((a, x) => a + x.got, 0), nw = list.filter(x => x.first); toast(list.length === 1 ? `${R.SP[list[0].sp].name} +${fmt(sum)}${nw.length ? ' · 도감에 새로 올랐어요!' : ''}` : `${list.length}개 수확 +${fmt(sum)}${nw.length ? ` · 새 버섯 ${nw.length}종!` : ''}`); if (nw.length) SND.play('win') }
 function townFx(name, lv) { SND.play('win'); banner(`${name} Lv ${lv}`, '마을이 한 단계 자랐어요', 1800) }
+// 돌발 이벤트: 누른 횟수가 모두 이벤트에 쌓인다
+function tapEvt(cid, n) {
+  R.credit(S, cid, nameOf(cid), 'click', n); const r = R.evtHit(S, now(), cid, n); if (!r) return;
+  for (const c in r.by) R.credit(S, c, nameOf(c), 'evt', 1);
+  const ee = { end: true, win: true, k: r.k, reward: r.reward, top: nameOf(r.top) }; logAdd(`${r.k === 'boar' ? '멧돼지를 쫓아냈어요' : '버섯 비를 다 주워 담았어요'}! +${fmt(r.reward)} · 가장 많이 누른 사람은 ${ee.top}님`); hostSend({ to: '*', d: { t: 'evfx', e: ee } }); evtFx(ee); sendState();
+}
+function evtFx(e) {
+  if (e.start) { SND.play('boss', 300); if (e.k === 'boar') banner('멧돼지 습격!', '다 같이 그루터기를 눌러 쫓아내요', 2400); else banner('버섯 비!', '누르기 4배 · 다 같이 눌러 주워 담아요', 2400); shake = 14 }
+  else if (e.win) { SND.play('win'); banner(e.k === 'boar' ? '멧돼지 격퇴!' : '풍년이다!', '+' + fmt(e.reward) + ' 버섯', 2200); if (scr === 'base') burst(610, 620, 30) }
+  else toast(e.k === 'boar' ? '멧돼지가 버섯을 조금 집어 먹고 달아났어요' : '버섯 비가 그쳤어요');
+}
 function goldFx(r) { SND.play('win'); banner(r.name, r.amt ? '+' + fmt(r.amt) + ' 버섯' : r.desc, 1800); if (r.amt) burst(610, 620, 26) }
 function petFx(i, got) { const sp = sprites.find(s => s.i === i); const x = sp ? sp.x : 610, y = sp ? sp.y : 800; if (sp) sp.heart = 1.2; num('+' + fmt(got), x, y - 70, 34, '#ff8fa3'); SND.play('heal', 100); for (let k = 0; k < 5; k++) parts.push({ x, y: y - 40, vx: (Math.random() - .5) * 200, vy: -200 - Math.random() * 200, life: .7, c: '#ff8fa3', s: 12 }) }
 
@@ -302,6 +326,22 @@ function renderLog() {
   if ($('#dex').innerHTML !== dh) $('#dex').innerHTML = dh;
 }
 
+/* ---------- 마을 회관: 숙성 항아리, 의뢰, 기여 순위 ---------- */
+const agoTxt = ms => { const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분` };
+function renderHall() {
+  const g = cur(); if (!g) return; const t = hostNow(), cap = R.jarCap(g);
+  const jh = '<h3>숙성 항아리</h3><p class="hsub">버섯을 담가 두면 오래 둘수록 불어나요. 30분부터 익기 시작하고 이틀이면 다 익어요. 열 때 열에 한 번은 대박(2배).</p>' + [0, 1, 2].map(i => { const j = (g.jars || [])[i];
+    if (!j) return `<div class="jar"><div class="jpot empty"></div><div class="jinfo"><b>빈 항아리</b><p>한 번에 ${fmt(cap)}까지 담을 수 있어요</p><div class="jbtn"><button class="buy" data-act="jarPut" data-i="${i}" data-f="0.5" ${g.mush < 2 ? 'disabled' : ''}>절반 담그기</button><button class="buy" data-act="jarPut" data-i="${i}" data-f="1" ${g.mush < 2 ? 'disabled' : ''}>가득 담그기</button></div></div></div>`;
+    const el = t - j.at, h = el / 3.6e6, m = R.jarMult(h), ripe = h >= .5, nx = [[.5, '30분'], [2, '2시간'], [8, '8시간'], [24, '하루'], [48, '이틀']].find(x => h < x[0]);
+    return `<div class="jar"><div class="jpot ${ripe ? 'ripe' : ''}"><i style="height:${Math.min(100, 20 + h / 48 * 80).toFixed(0)}%"></i></div><div class="jinfo"><b>${fmt(j.amt)} 담금 · ${agoTxt(el)}째</b><p>${ripe ? `지금 열면 <em>×${m.toFixed(2)}</em> · ${fmt(j.amt * m)}` : `아직 덜 익었어요 · ${Math.ceil(30 - el / 60000)}분 뒤부터 불어나요`}${nx ? `<br>${nx[1]}째에는 ×${R.jarMult(nx[0]).toFixed(2)}` : '<br>다 익었어요'}</p><div class="jbtn"><button class="buy ${ripe ? 'hotb' : ''}" data-act="jarOpen" data-i="${i}">${ripe ? '열기' : '그냥 꺼내기'}</button></div></div></div>` }).join('');
+  if ($('#hallJars').innerHTML !== jh) $('#hallJars').innerHTML = jh;
+  const qh = `<h3>의뢰 게시판</h3><p class="hsub">다 같이 채워요. 끝낼 때마다 버섯과 도장 하나, 도장 셋마다 훈장 하나. 지금 도장 ${(g.stamp | 0) % 3} / 3</p>` + (g.quests || []).map((q, i) => { const done = q.have >= q.need; return `<div class="quest ${done ? 'done' : ''}"><b>${R.QUEST[q.type].text(q.need)}</b><span class="tbar"><i style="width:${(q.have / q.need * 100).toFixed(0)}%"></i></span><p>${fmt(q.have)} / ${fmt(q.need)}</p><button class="buy ${done ? 'hotb' : ''}" data-act="claim" data-i="${i}" ${done ? '' : 'disabled'}>${done ? '보상 받기' : '진행 중'}</button></div>` }).join('');
+  if ($('#hallQuests').innerHTML !== qh) $('#hallQuests').innerHTML = qh;
+  const W = Object.entries(g.who || {}).map(([cid, w]) => Object.assign({ cid }, w)), top = k => { const b = W.slice().sort((a, b) => (b[k] || 0) - (a[k] || 0))[0]; return b && b[k] > 0 ? b.cid : null }, T = { click: top('click'), give: top('give'), harv: top('harv'), evt: top('evt') }, TN = { click: '손가락왕', give: '큰손', harv: '버섯박사', evt: '해결사' };
+  const rh = '<h3>기여 순위</h3><p class="hsub">이 농장에서 누가 무엇을 얼마나 했는지예요.</p><div class="rk head"><span>이름</span><span>누르기</span><span>보탬</span><span>수확</span><span>이벤트</span></div>' + (W.length ? W.sort((a, b) => (b.click || 0) - (a.click || 0)).slice(0, 10).map(w => `<div class="rk ${w.cid === CID ? 'me' : ''}"><span>${esc(w.name || '친구')}${Object.keys(T).filter(k => T[k] === w.cid).map(k => `<i>${TN[k]}</i>`).join('')}</span><span>${fmt(w.click || 0)}</span><span>${fmt(w.give || 0)}</span><span>${fmt(w.harv || 0)}</span><span>${fmt(w.evt || 0)}</span></div>`).join('') : '<p class="hsub">아직 기록이 없어요. 눌러 보세요.</p>');
+  if ($('#hallRank').innerHTML !== rh) $('#hallRank').innerHTML = rh;
+}
+
 /* ---------- 계획판 ---------- */
 function renderBoard() {
   const g = cur(); if (!g) return; const ro = false;
@@ -362,6 +402,33 @@ function drawAnimal(sp, t) {
   if (id !== 'hedgehog' && id !== 'mole') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(id === 'raccoon' ? 28 : 26, id === 'raccoon' ? -51 : -48, 4, 0, 7); ctx.fill(); ctx.fillStyle = '#2b2118'; ctx.beginPath(); ctx.arc(id === 'raccoon' ? 29 : 27, id === 'raccoon' ? -51 : -48, 2.4, 0, 7); ctx.fill() } else { ctx.fillStyle = '#2b2118'; ctx.beginPath(); ctx.arc(id === 'mole' ? -4 : 30, id === 'mole' ? -30 : -18, 3, 0, 7); ctx.fill() }
   ctx.restore();
 }
+// 지은 건물이 울타리 너머에 실제로 선다. 단계가 오를수록 커진다
+const TOWN_COL = { bell: '#e8b03a', mill: '#c9a06a', inn: '#c8432a', dojo: '#8a5c3a', spa: '#7fb0e0', market: '#d9903a', library: '#6b4fa0', lamp: '#f2c84b', bakery: '#e9b97a', garden: '#ff8fb3', clock: '#5a6a8a', wellt: '#3f9fb0', statue: '#f2c84b', harbor: '#2f5f8a' };
+function drawTown(g, t) {
+  ctx.lineJoin = 'round'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3;
+  R.TOWN.forEach((T, i) => { const lv = R.tlv(g, T.id); if (!lv) return; const x = 70 + i * 84, by = 470, tall = ['bell', 'clock', 'lamp'].includes(T.id), w = tall ? 30 : 50 + lv * 2, h = (tall ? 62 : 30) + lv * (tall ? 9 : 5), c = TOWN_COL[T.id];
+    if (T.id === 'statue') { ctx.fillStyle = '#b9b2a6'; ctx.fillRect(x - 16, by - 14, 32, 14); ctx.strokeRect(x - 16, by - 14, 32, 14); drawMush(x, by - 14, 20 + lv * 4, '#f2c84b'); return }
+    if (T.id === 'garden') { for (let k = 0; k < 3 + lv; k++) { const fx = x - 26 + k * 9, fy = by - 6 - (k % 2) * 6; ctx.fillStyle = ['#ff8fb3', '#fff27a', '#bfe3ff'][k % 3]; ctx.beginPath(); ctx.arc(fx, fy, 5, 0, 7); ctx.fill(); ctx.stroke() } return }
+    if (T.id === 'wellt') { ctx.fillStyle = '#9a8e84'; ctx.fillRect(x - 18, by - 22, 36, 22); ctx.strokeRect(x - 18, by - 22, 36, 22); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - 24, by - 34 - lv * 3); ctx.lineTo(x, by - 52 - lv * 4); ctx.lineTo(x + 24, by - 34 - lv * 3); ctx.closePath(); ctx.fill(); ctx.stroke(); return }
+    ctx.fillStyle = '#f1e2c4'; ctx.fillRect(x - w / 2, by - h, w, h); ctx.strokeRect(x - w / 2, by - h, w, h);
+    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - w / 2 - 6, by - h); ctx.lineTo(x, by - h - (tall ? 22 : 20 + lv * 2)); ctx.lineTo(x + w / 2 + 6, by - h); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2b2118'; ctx.fillRect(x - 5, by - 16, 10, 16);
+    if (T.id === 'mill') { ctx.save(); ctx.translate(x, by - h - 4); ctx.rotate(t / 900); ctx.lineWidth = 5; for (let k = 0; k < 4; k++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -26 - lv * 2); ctx.stroke() } ctx.restore(); ctx.lineWidth = 3 }
+    if (T.id === 'lamp') { ctx.fillStyle = `rgba(255,225,120,${.5 + Math.sin(t / 400) * .3})`; ctx.beginPath(); ctx.arc(x, by - h + 12, 14, 0, 7); ctx.fill() }
+    if (T.id === 'clock' || T.id === 'bell') { ctx.fillStyle = '#fff9e8'; ctx.beginPath(); ctx.arc(x, by - h + 16, 9, 0, 7); ctx.fill(); ctx.stroke() }
+  });
+}
+function drawEvt(g, t, hn) {
+  const e = g.evt; if (!e || e.until <= hn) return; const p = Math.min(1, e.cnt / e.goal), left = Math.ceil((e.until - hn) / 1000);
+  if (e.k === 'boar') { const x = 900 + Math.sin(t / 90) * 5 - p * 60, y = 790 + Math.abs(Math.sin(t / 140)) * -10; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, 800, 110, 20, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6b4a36'; ctx.beginPath(); ctx.ellipse(x + 20, y - 62, 104, 66, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(x - 70, y - 54, 54, 46, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e9b0a0'; ctx.beginPath(); ctx.ellipse(x - 112, y - 46, 20, 16, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - 96, y - 34); ctx.lineTo(x - 104, y - 66); ctx.lineTo(x - 84, y - 40); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2b2118'; ctx.beginPath(); ctx.arc(x - 78, y - 70, 6, 0, 7); ctx.fill(); ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x - 96, y - 88); ctx.lineTo(x - 66, y - 80); ctx.stroke(); ctx.fillStyle = '#4a3226'; ctx.fillRect(x - 20, y - 14, 18, 22); ctx.fillRect(x + 60, y - 14, 18, 22) }
+  else for (let i = 0; i < 16; i++) { const fx = 120 + ((i * 137) % 1000), ph = ((t / 1000 * (0.5 + (i % 5) * 0.12)) + i * 0.37) % 1; drawMush(fx + Math.sin(t / 300 + i) * 10, 200 + ph * 760, 22 + (i % 3) * 6, ['#c8432a', '#e8b03a', '#b03c62'][i % 3]) }
+  const bx = 300, by = 250, bw = 620; ctx.fillStyle = 'rgba(43,33,24,.85)'; ctx.fillRect(bx - 10, by - 44, bw + 20, 84); bar(bx, by, bw, 24, p, e.k === 'boar' ? '#e0583a' : '#e8b03a');
+  label(`${e.k === 'boar' ? '멧돼지 습격' : '버섯 비'} · 다 같이 눌러요 ${e.cnt} / ${e.goal} · ${left}초`, bx + bw / 2, by - 12, 26, '#f6ecd4', 0, '"Noto Sans KR",sans-serif');
+}
 function heart(x, y, s, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y + s * .9); ctx.bezierCurveTo(x - s * 1.4, y - s * .2, x - s * .6, y - s * 1.1, x, y - s * .3); ctx.bezierCurveTo(x + s * .6, y - s * 1.1, x + s * 1.4, y - s * .2, x, y + s * .9); ctx.fill(); ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3; ctx.stroke() }
 function drawFarm(t, dt) {
   const g = cur(); ctx.drawImage(bgFarm(), 0, 0); if (!g) return; const hn = hostNow(); syncSprites(g);
@@ -371,6 +438,7 @@ function drawFarm(t, dt) {
   if (g.gens[6]) { ctx.fillStyle = 'rgba(200,225,235,.75)'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(880, 690); ctx.lineTo(880, 590); ctx.lineTo(1010, 520); ctx.lineTo(1140, 590); ctx.lineTo(1140, 690); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(1010, 520); ctx.lineTo(1010, 690); ctx.moveTo(880, 590); ctx.lineTo(1140, 590); ctx.stroke(); for (let i = 0; i < 4; i++) drawMush(915 + i * 62, 688, 30, '#6b4fa0'); tag(`달버섯 온실 ${g.gens[6]}`, 1010, 724) }
   if (g.gens[0]) { for (let i = 0; i < Math.min(4, g.gens[0]); i++) { const x = 150 + i * 66, y = 820 + (i % 2) * 20; ctx.fillStyle = '#b9703a'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 24, y - 30); ctx.lineTo(x + 24, y - 30); ctx.lineTo(x + 17, y + 6); ctx.lineTo(x - 17, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke(); drawMush(x, y - 30, 26, '#c8432a') } tag(`송이 화분 ${g.gens[0]}`, 250, 888) }
   if (g.gens[2]) { ctx.fillStyle = '#b98552'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(880, 800, 250, 56, 28); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e9d2a8'; ctx.beginPath(); ctx.ellipse(1128, 828, 16, 28, 0, 0, 7); ctx.fill(); ctx.stroke(); for (let i = 0; i < 5; i++) drawMush(910 + i * 46, 802, 24, '#c9a06a'); tag(`느타리 통나무 ${g.gens[2]}`, 1005, 892) }
+  drawTown(g, t);
   if (g.gens[10]) { drawMush(712, 640, 128, '#3f8f5a'); for (let i = 0; i < 4; i++) drawMush(660 + i * 34, 520 + (i % 2) * 14, 16, '#c8432a'); tag(`천년 버섯나무 ${g.gens[10]}`, 730, 462) }
   if (g.gens[8]) { ctx.fillStyle = '#6a6470'; ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(470, 640, 100, 92, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#231b17'; ctx.beginPath(); ctx.ellipse(470, 640, 62, 58, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); for (let i = 0; i < 5; i++) { ctx.fillStyle = `rgba(191,227,255,${.5 + Math.sin(t / 300 + i * 1.7) * .4})`; ctx.beginPath(); ctx.arc(436 + i * 17, 612 - (i % 3) * 12, 4, 0, 7); ctx.fill() } tag(`반딧불 동굴 ${g.gens[8]}`, 440, 540) }
   // 그루터기
@@ -384,6 +452,7 @@ function drawFarm(t, dt) {
   for (const sp of sprites) { if (sp.wait > 0) { sp.wait -= dt; if (sp.wait <= 0) { sp.tx = 130 + Math.random() * 1000; sp.ty = 790 + Math.random() * 140; if (Math.hypot(sp.tx - sx, sp.ty - sy - 60) < 250) sp.ty = 900 + Math.random() * 30 } } else { const dx = sp.tx - sp.x, dy = sp.ty - sp.y, d = Math.hypot(dx, dy); if (d < 6) sp.wait = 1 + Math.random() * 3; else { sp.x += dx / d * 70 * dt; sp.y += dy / d * 70 * dt; sp.flip = dx < 0 } } }
   sprites.slice().sort((a, b) => a.y - b.y).forEach(sp => { drawAnimal(sp, t); if (sp.heart > 0) { sp.heart -= dt; heart(sp.x, sp.y - 110 - (1.2 - sp.heart) * 30, 14, '#ff8fa3') } else if ((g.pets[sp.i] || 0) <= hn && sp.k === 0) heart(sp.x, sp.y - 104 + Math.sin(t / 250) * 5, 10, '#ffd0d8') });
   // 황금 송로
+  drawEvt(g, t, hn);
   if (g.gold && g.gold.until > hn) { const x = g.gold.x * 1200, y = g.gold.y * 1080, p = .5 + Math.sin(t / 120) * .5; ctx.fillStyle = `rgba(255,220,110,${.25 + p * .25})`; ctx.beginPath(); ctx.arc(x, y - 40, 70 + p * 10, 0, 7); ctx.fill(); drawMush(x, y, 60 + p * 4, '#f2c84b'); label('황금 송로!', x, y - 100, 28, '#f2c84b', 6) }
   for (const cid in PRES) { const p = PRES[cid]; if (cid === CID || p.s !== 'base' || now() - p.t > 6000 || !players().some(q => q.cid === cid)) continue;
     p.dx = p.dx === undefined ? p.x : p.dx + (p.x - p.dx) * Math.min(1, dt * 12); p.dy = p.dy === undefined ? p.y : p.dy + (p.y - p.dy) * Math.min(1, dt * 12);
@@ -400,7 +469,7 @@ function farmClick(x, y) {
   const t = now(); clickTimes = clickTimes.filter(v => v > t - 1000); if (clickTimes.length >= 20) return; clickTimes.push(t);
   const crit = Math.random() < R.CRIT_P; let got; const me = players().find(p => p.cid === CID); if (me) me.last = hn;
   if (isClient()) { got = R.clickValue(g, hn, chorusN()) * (crit ? R.critX(g) : 1); g.mush += got; g.stats.clicks++; ui.pend.n++; if (crit) ui.pend.c++ }
-  else got = R.clicks(S, t, 1, crit ? 1 : 0, chorusN());
+  else { got = R.clicks(S, t, 1, crit ? 1 : 0, chorusN()); tapEvt(CID, 1) }
   if (NET.mode !== 'solo' && NET.raw) NET.raw.send({ to: '*', d: { t: 'tap', x: Math.round(x), y: Math.round(y), c: crit ? 1 : 0 } });
   squash = 1; num('+' + fmt(got) + (crit ? '!' : ''), x, y - 20, crit ? 60 : 40, crit ? '#f2c84b' : '#fff', crit ? { d20: 1 } : null); burst(x, y, crit ? 6 : 2); SND.play(crit ? 'crit' : 'touch', 30); if (crit) shake = 6;
 }
@@ -528,6 +597,13 @@ function click(a, el) {
     case 'exJoin': ui.wantPrep = true; exReq('join'); break;
     case 'spec': if (B && !B.end) { ui.spec = !(B.members || []).includes(CID); if (B.heroes.some(mine)) { if (isClient()) NET.link && NET.link.send({ t: 'auto', on: false }); else hostBattle({ t: 'auto', on: false }, CID) } enterBattle() } break;
     case 'log': go('log'); break;
+    case 'hall': go('hall'); break;
+    case 'jarPut': farmAct({ t: 'jarPut', i: +d.i, f: +d.f }); break;
+    case 'jarOpen': farmAct({ t: 'jarOpen', i: +d.i }); break;
+    case 'claim': farmAct({ t: 'claim', i: +d.i }); break;
+    case 'perk': farmAct({ t: 'perk', id: d.id }); break;
+    case 'season': { const g = cur(), gn = R.sporeGain(g); if (gn < 1) break; msg(`<h2>계절을 넘길까요?</h2><p>버섯, 버섯밭·소동물, 강화, 영웅 레벨, 스테이지가 처음으로 돌아가요.</p><p>도감, 통나무, 마을, 계획판, 훈장, 의뢰는 남아요. 함께 키우는 모두에게 적용돼요.</p><p style="font:400 48px var(--disp);color:var(--accent)">포자 +${fmt(gn)}</p><button class="btn hot disp" data-act="seasonYes">넘기기</button><button class="btn wood disp" data-act="closeOv">그만두기</button>`); break }
+    case 'seasonYes': openOv(''); farmAct({ t: 'season' }); break;
     case 'harv': farmAct({ t: 'harv', i: +d.i }); break;
     case 'harvAll': farmAct({ t: 'harvAll' }); break;
     case 'logUp': farmAct({ t: 'logUp', k: d.k }); break;
@@ -547,7 +623,7 @@ function click(a, el) {
     case 'reload': location.reload(); break;
   }
 }
-document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; SND.init(); if (!['doAct', 'buy', 'upg', 'lv', 'selHero', 'harv', 'harvAll', 'give', 'logUp'].includes(el.dataset.act)) SND.play('click'); e.stopPropagation(); click(el.dataset.act, el) });
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; SND.init(); if (!['doAct', 'buy', 'upg', 'lv', 'selHero', 'harv', 'harvAll', 'give', 'logUp', 'jarPut', 'jarOpen', 'claim', 'perk'].includes(el.dataset.act)) SND.play('click'); e.stopPropagation(); click(el.dataset.act, el) });
 document.addEventListener('change', e => { if (e.target.id === 'nameIn') readName() });
 function readName() { myName = ($('#nameIn').value.trim() || '농장지기').slice(0, 10); store.set('gv2_name', myName); const me = NET.players.find(p => p.cid === CID); if (me) me.name = myName }
 function claim(cid, hero) { if (!S.party.includes(hero)) return; if (owners[hero] === cid) delete owners[hero]; else if (!owners[hero]) owners[hero] = cid }
@@ -592,7 +668,7 @@ function syncScreen() {
 function onRes(o) { out = o; const b = B, watching = scr === 'battle'; if (watching) banner(o.win ? '승리!' : '물러난다…', '', 1300); else toast(o.text); setTimeout(() => { if (B === b) B = null; if (scr === 'battle') go('result'); else if (!watching) out = null }, watching ? 1400 : 0) }
 let saveAcc = 0, stAcc = 0, stepT = 0, turnT = 0, bAcc = 0;
 function hostTick(dt) {
-  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); R.logTick(S, now()).filter(x => x.first).forEach(x => logAdd(`수확 바구니가 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); srvSave() } }
+  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); { const ee = R.evtTick(S, now(), NET.players.length); if (ee) { if (ee.start) logAdd(ee.k === 'boar' ? '멧돼지가 농장에 쳐들어왔어요!' : '버섯 비가 내려요!'); hostSend({ to: '*', d: { t: 'evfx', e: ee } }); evtFx(ee); sendState() } } R.logTick(S, now()).filter(x => x.first).forEach(x => logAdd(`수확 바구니가 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); srvSave() } }
   if (B && !paused) {
     if (B.end) { if (!B.applied) { B.applied = true; const o = R.applyBattle(S, B); save(); srvSave(); logAdd(o.text); flush(); hostSend({ to: '*', d: { t: 'res', out: o } }); sendState(); onRes(o) } }
     else {
@@ -685,8 +761,8 @@ function onHostData(cid, d) {
     if (!p) { const used = new Set(NET.players.map(x => x.color)); NET.players.push({ cid, name, last: 0, color: COLORS.find(c => !used.has(c)) || COLORS[NET.players.length % COLORS.length] }); toast(`${name}님이 들어왔어요`); logAdd(`${name}님이 들어왔어요`); SND.play('wave') } else p.name = name;
     bucket[cid] = { tok: 30, at: now() }; sendState(cid); if (B && !B.end) hostSend({ to: cid, d: { t: 'b', B, ev: [] } }); if (scr === 'prep') renderPrep(); return }
   if (!p) return;
-  if (d.t === 'click') { const b = bucket[cid] || (bucket[cid] = { tok: 30, at: now() }), t = now(); b.tok = Math.min(40, b.tok + (t - b.at) / 1000 * 22); b.at = t; const n = Math.max(0, Math.min(b.tok | 0, d.n | 0)); if (!n) return; b.tok -= n; const c = Math.max(0, Math.min(n, d.c | 0, Math.ceil(n * .25) + 1)); p.last = t; const got = R.clicks(S, t, n, c, chorusN()); }
-  else if (['buy', 'upg', 'lv', 'pet', 'gold', 'harv', 'harvAll', 'logUp', 'give'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
+  if (d.t === 'click') { const b = bucket[cid] || (bucket[cid] = { tok: 30, at: now() }), t = now(); b.tok = Math.min(40, b.tok + (t - b.at) / 1000 * 22); b.at = t; const n = Math.max(0, Math.min(b.tok | 0, d.n | 0)); if (!n) return; b.tok -= n; const c = Math.max(0, Math.min(n, d.c | 0, Math.ceil(n * .25) + 1)); p.last = t; const got = R.clicks(S, t, n, c, chorusN()); tapEvt(cid, n) }
+  else if (['buy', 'upg', 'lv', 'pet', 'gold', 'harv', 'harvAll', 'logUp', 'give', 'season', 'perk', 'claim', 'jarPut', 'jarOpen'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
   else if (d.t === 'claim') { claim(cid, String(d.hero)); if (scr === 'prep') renderPrep(); sendState() }
   else if (d.t === 'act' || d.t === 'end' || d.t === 'auto') hostBattle(d, cid);
   else if (d.t === 'ver') { if (String(d.v) > VER) { $('#newVer').classList.remove('hidden'); toast('새 판이 올라왔어요. 새로고침해 주세요'); if (NET.peers.length > 1 && NET.raw && NET.raw.ws) { save(); srvSave(); sendState(); if (B && !B.end) hostSend({ to: '*', d: { t: 'b', B, ev: [] } }); setTimeout(() => { try { NET.raw.ws.close() } catch (e) { } }, 400) } } }
@@ -710,6 +786,7 @@ function onLeaderMsg(m) {
   if (m.t === 'st') { verCheck(m.ver); const first = !RS, pm = ui.pend.n; m.off = m.now - now(); if (RS && m.S && pm) m.S.mush += R.clickValue(m.S, m.now, 1) * pm; RS = m; lastSt = now(); owners = m.owners || {}; EX = m.ex || null; LOG = m.log || []; if (m.bid !== undefined && B && !B.end && m.bid !== B.bid && now() - bAt > 3000) B = null; if (first) go('base'); else syncScreen(); if (scr === 'board') renderBoard() }
   else if (m.t === 'b') { B = m.B; bAt = now(); lastSt = now(); if (scr === 'battle') { fx(m.ev || []); updateHud() } syncScreen() }
   else if (m.t === 'res') onRes(m.out);
+  else if (m.t === 'evfx') evtFx(m.e || {}); else if (m.t === 'toast') toast(String(m.x || '')); else if (m.t === 'seasonfx') seasonFx(m.g);
   else if (m.t === 'hfx') harvFx(m.r || []); else if (m.t === 'townfx') townFx(m.name, m.lv);
   else if (m.t === 'goldfx') goldFx(m.r); else if (m.t === 'petfx') petFx(m.i, m.got);
   else if (m.t === 'err') { toast(m.msg); SND.play('no') }
@@ -748,7 +825,7 @@ let farmAcc = 0;
 function frame(t) {
   const dt = Math.min(.25, (t - lastT) / 1000); lastT = t;
   if (scr === 'title') drawTitle(t); else if (scr === 'battle') drawBattle(t, dt); else if (scr === 'base') { ctx.save(); if (shake > 0 && SET.shake) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake = Math.max(0, shake - dt * 60) } drawFarm(t, dt); ctx.restore() } else ctx.clearRect(0, 0, 1920, 1080);
-  if (scr === 'base') { farmAcc += dt; if (farmAcc > .12) { farmAcc = 0; renderFarm() } } else if (scr === 'log') { farmAcc += dt; if (farmAcc > .4) { farmAcc = 0; renderLog() } }
+  if (scr === 'base') { farmAcc += dt; if (farmAcc > .12) { farmAcc = 0; renderFarm() } } else if (scr === 'log') { farmAcc += dt; if (farmAcc > .4) { farmAcc = 0; renderLog() } } else if (scr === 'hall') { farmAcc += dt; if (farmAcc > .5) { farmAcc = 0; renderHall() } }
   tickTally(); requestAnimationFrame(frame);
 }
 // 계산은 화면과 따로 돈다. 탭을 가리거나 창을 내려도 농장과 전투가 멈추지 않게 워커 시계를 쓴다

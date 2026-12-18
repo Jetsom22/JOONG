@@ -102,7 +102,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 @keyframes bob{50%{margin-top:-8px}}
 #shop{left:1240px;top:126px;width:650px;height:924px;padding:26px 26px 20px;display:flex;flex-direction:column}
 #shopTabs{display:flex;gap:8px;margin-bottom:14px}
-#shopTabs button{flex:1;height:60px;font:400 30px var(--disp);background:var(--surface2);position:relative}
+#shopTabs button{flex:1;height:60px;font:400 27px var(--disp);background:var(--surface2);position:relative}
 #shopTabs button.on{background:var(--ink);color:var(--surface)}
 #shopTabs .dot{position:absolute;right:10px;top:8px;width:14px;height:14px;background:var(--accent);transform:rotate(45deg)}
 #qty{display:flex;gap:6px;justify-content:flex-end;margin-bottom:8px}
@@ -125,9 +125,9 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 .shopNote{font-size:17px;color:var(--muted);padding:14px 10px;line-height:1.5}
 #farmBtns{left:40px;top:952px;display:flex;gap:12px}
 #farmBtns .btn{height:96px;padding:0 18px;font-size:30px}
-#logDot{position:absolute;right:8px;top:8px;width:16px;height:16px;background:var(--accent2);outline:3px solid var(--ink);transform:rotate(45deg)}
+#logDot,#hallDot{position:absolute;right:8px;top:8px;width:16px;height:16px;background:var(--accent2);outline:3px solid var(--ink);transform:rotate(45deg)}
 .tbar{display:block;height:8px;background:#d9cdb0;margin-top:4px}.tbar i{display:block;height:100%;background:var(--accent)}
-#stageBtn{width:330px;font-size:38px!important;flex-direction:column;gap:0!important}
+#stageBtn{width:300px;font-size:38px!important;flex-direction:column;gap:0!important}
 #stageBtn small{font:700 17px var(--label);opacity:.9}
 #farmRo{left:610px;top:900px;transform:translateX(-50%);padding:8px 22px;font:700 18px var(--label);background:var(--ink);color:var(--surface);white-space:nowrap}
 
@@ -227,6 +227,27 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 #resStamp{position:absolute;right:60px;top:40px;padding:10px 24px;border:6px solid var(--accent);color:var(--accent);font:400 44px var(--disp);transform:rotate(12deg)}
 
 /* 계획판 */
+#hallBg{inset:0;background:#e8dcbf}
+#hallTitle{left:80px;top:40px;font-size:64px}
+.hcol{top:140px;height:800px;padding:30px 30px;overflow:hidden}
+#hallJars{left:60px;width:620px}#hallQuests{left:700px;width:520px}#hallRank{left:1240px;width:620px}
+.hcol h3{margin:0;font:400 40px var(--disp)}.hcol .hsub{margin:6px 0 16px;font-size:17px;line-height:1.45;color:var(--muted)}
+.jar{display:grid;grid-template-columns:110px 1fr;gap:18px;align-items:center;padding:14px 0;border-top:2px dashed rgba(106,86,64,.3)}
+.jpot{position:relative;width:104px;height:124px;background:#c9a06a;border:5px solid var(--ink);border-radius:18px 18px 34px 34px;overflow:hidden}
+.jpot i{position:absolute;left:0;right:0;bottom:0;background:#8a3c2a}.jpot.ripe i{background:#c8432a}.jpot.ripe{box-shadow:0 0 0 5px var(--accent2)}.jpot.empty{background:#e3d2a8;border-style:dashed}
+.jinfo b{font:700 23px var(--label)}.jinfo p{margin:4px 0 10px;font-size:17px;line-height:1.4;color:var(--muted)}.jinfo em{font-style:normal;font-weight:700;color:var(--accent);font-size:21px}
+.jbtn{display:flex;gap:10px}.hcol .buy{height:52px;padding:0 18px;border:0;background:var(--ink);color:var(--surface);font:700 19px var(--label);box-shadow:4px 4px 0 rgba(0,0,0,.3)}
+.hcol .buy:disabled{background:#d9cdb0;color:#9a8e74;box-shadow:none}.hcol .buy.hotb{background:var(--accent)}
+.quest{padding:16px 0;border-top:2px dashed rgba(106,86,64,.3)}.quest b{font:700 23px var(--label)}.quest p{margin:4px 0 10px;font-size:17px;color:var(--muted)}.quest .tbar{height:12px;margin-top:10px}
+.quest.done .tbar i{background:var(--accent2)}
+.rk{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr .8fr;gap:6px;padding:9px 6px;font:500 18px var(--label);border-top:2px dashed rgba(106,86,64,.25)}
+.rk.head{font-weight:700;color:var(--muted);border-top:0}.rk.me{background:#fff5dc}.rk span:not(:first-child){text-align:right}
+.rk i{display:inline-block;margin-left:6px;padding:1px 7px;background:var(--accent);color:#fff;font:700 13px var(--label);font-style:normal}
+#hallBack{left:60px;top:962px;width:300px;height:84px;font-size:36px}
+.seasonBox{padding:16px 14px 18px;background:#fff5dc;margin-bottom:8px;display:grid;grid-template-columns:1fr 190px;gap:6px 14px;align-items:center}
+.seasonBox b{font-size:34px}.seasonBox p{grid-column:1;margin:0;font-size:17px;line-height:1.5;color:var(--muted)}.seasonBox p b{font:700 20px var(--label);color:var(--accent)}
+.seasonBox .buy{grid-column:2;grid-row:1/3;height:76px;border:0;background:var(--accent);color:#fff;font:700 21px/1.2 var(--label);box-shadow:4px 4px 0 rgba(0,0,0,.3)}
+.seasonBox .buy small{display:block;font-size:14px;opacity:.85}.seasonBox .buy:disabled{background:#d9cdb0;color:#9a8e74;box-shadow:none}
 #logBg{inset:0;background:linear-gradient(#1f3a2a,#2b4a36)}
 #logTitle{left:80px;top:44px;font-size:64px;color:var(--surface)}
 #logSub{left:84px;top:124px;font-size:22px;color:#cdbf9f}
@@ -330,7 +351,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
     <div id="feed"></div>
     <button class="btn wood disp menuBtn" data-act="menu" style="pointer-events:auto">메뉴 <span class="key">Esc</span></button>
     <div id="shop" class="paper" style="pointer-events:auto">
-      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button><button data-act="tab" data-t="town">마을</button></div>
+      <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button><button data-act="tab" data-t="town">마을</button><button data-act="tab" data-t="season">계절</button></div>
       <div id="qty"><button data-act="qty" data-q="1" class="on">1</button><button data-act="qty" data-q="10">10</button><button data-act="qty" data-q="max">최대</button></div>
       <div id="shopList"></div>
     </div>
@@ -339,7 +360,8 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
       <button class="btn wood disp" id="raidBtn" data-act="prep" data-kind="raid">레이드</button>
       <button class="btn wood disp" data-act="board">계획판</button>
       <button class="btn wood disp" id="logBtn" data-act="log" style="position:relative">통나무<i class="dot hidden" id="logDot"></i></button>
-      <button class="btn wood disp" id="coopBtn" data-act="host">친구 부르기</button>
+      <button class="btn wood disp" id="hallBtn" data-act="hall" style="position:relative">회관<i class="dot hidden" id="hallDot"></i></button>
+      <button class="btn wood disp" id="coopBtn" data-act="host">함께</button>
     </div>
     <div id="farmRo" class="hidden">서버에 저장되는 농장이에요. 전투는 가고 싶은 사람만 가요</div>
   </section>
@@ -373,6 +395,15 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
   <section class="scr" id="s-result">
     <div id="resBg"></div>
     <div id="resPaper" class="paper"></div>
+  </section>
+
+  <section class="scr" id="s-hall">
+    <div id="hallBg"></div>
+    <div id="hallTitle" class="disp">마을 회관</div>
+    <div id="hallJars" class="paper hcol"></div>
+    <div id="hallQuests" class="paper hcol"></div>
+    <div id="hallRank" class="paper hcol"></div>
+    <button class="btn wood disp" id="hallBack" data-act="base">농장으로</button>
   </section>
 
   <section class="scr" id="s-log">
