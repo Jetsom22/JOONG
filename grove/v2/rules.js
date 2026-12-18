@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const rand = () => Math.random();
+  const UNITS = ['', '만', '억', '조', '경', '해', '자', '양', '구', '간', '정', '재', '극', '항하사', '아승기', '나유타', '불가사의', '무량대수'];
 
   /* ================= 농장 (클리커 · 인크리멘탈) ================= */
   // kind 'm' 버섯밭, 'a' 소동물
@@ -27,15 +28,27 @@
     { id: 'crane', name: '두루미 전령', kind: 'a', cost: 2e21, rate: 7.8e13, desc: '먼 나라의 포자를 물어다 준다' },
     { id: 'meteor', name: '별똥별 정원', kind: 'm', cost: 4e22, rate: 6e14, desc: '별이 떨어진 자리마다 빛나는 버섯' },
     { id: 'dragon', name: '버섯 용', kind: 'a', cost: 8e23, rate: 4.6e15, desc: '등에 버섯 숲을 지고 하늘을 난다' },
+    { id: 'fall', name: '무지개 폭포', kind: 'm', cost: 2e25, rate: 3.9e16, desc: '물안개마다 버섯이 맺힌다' },
+    { id: 'rabbit', name: '달토끼 방앗간', kind: 'a', cost: 5e26, rate: 3.3e17, desc: '달에서 버섯을 찧어 내려보낸다' },
+    { id: 'sun', name: '해님 버섯밭', kind: 'm', cost: 1.3e28, rate: 2.8e18, desc: '해가 지지 않는 밭' },
+    { id: 'shep', name: '은하 양치기', kind: 'a', cost: 3.5e29, rate: 2.4e19, desc: '별 사이로 버섯 양 떼를 몬다' },
+    { id: 'time', name: '시간의 숲', kind: 'm', cost: 1e31, rate: 2e20, desc: '어제 심은 버섯을 오늘 두 번 딴다' },
+    { id: 'phoenix', name: '봉황 둥지', kind: 'a', cost: 3e32, rate: 1.7e21, desc: '불타고 난 자리마다 버섯이 돋는다' },
+    { id: 'world', name: '세계수', kind: 'm', cost: 9e33, rate: 1.5e22, desc: '가지 하나가 숲 하나' },
+    { id: 'whale', name: '별고래', kind: 'a', cost: 2.8e35, rate: 1.3e23, desc: '등에 버섯 섬을 싣고 은하를 건넌다' },
+    { id: 'dream', name: '꿈의 정원', kind: 'm', cost: 9e36, rate: 1.1e24, desc: '잠든 사이에도 자라는 버섯' },
+    { id: 'spirit', name: '버섯 신령', kind: 'a', cost: 3e38, rate: 9e24, desc: '숲의 가장 오래된 친구' },
+    { id: 'origin', name: '태초의 포자', kind: 'm', cost: 1e40, rate: 8e25, desc: '모든 버섯이 여기서 왔다' },
+    { id: 'cat', name: '버섯 고양이 신', kind: 'a', cost: 3.5e41, rate: 6.6e26, desc: '그르릉 한 번에 숲이 하나 생긴다' },
   ];
-  const GROW = 1.15, TIER_AT = [10, 25, 50, 100, 150, 200, 250, 300, 400], TIER_COST = [10, 80, 1500, 1e6, 4e9, 5e12, 6e15, 7e18, 8e24];
+  const GROW = 1.15, TIER_AT = [10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600], TIER_COST = [10, 80, 1500, 1e6, 4e9, 5e12, 6e15, 7e18, 8e24, 2e31, 3e37];
   const UPGRADES = [];
-  GENS.forEach((g, i) => TIER_AT.forEach((n, k) => UPGRADES.push({ id: `g${i}_${k}`, kind: 'tier', g: i, icon: g.id, name: `${g.name} ${['돌보기', '단골 간식', '좋은 흙과 집', '이름 붙이기', '전용 일꾼', '전설의 손길', '버섯 축제', '숲의 가호', '신화의 이름'][k]}`, desc: `${g.name}의 수확 2배`, cost: g.cost * TIER_COST[k], req: S => S.gens[i] >= n })));
-  [[100, '손바닥 장갑'], [1500, '수확 바구니'], [3e4, '버섯 칼'], [8e5, '튼튼한 손수레'], [3e7, '수확의 노래'], [1e9, '황금 바구니'], [3e10, '달빛 낫'], [8e11, '요정의 장갑'], [2e13, '숲의 축복'], [5e14, '천 개의 손'], [1e16, '별빛 손가락'], [5e17, '거인의 손'], [2e19, '바람의 손'], [1e21, '용의 발톱'], [5e22, '세계수의 손'], [2e24, '버섯 신의 손']]
+  GENS.forEach((g, i) => TIER_AT.forEach((n, k) => UPGRADES.push({ id: `g${i}_${k}`, kind: 'tier', g: i, icon: g.id, name: `${g.name} ${['돌보기', '단골 간식', '좋은 흙과 집', '이름 붙이기', '전용 일꾼', '전설의 손길', '버섯 축제', '숲의 가호', '신화의 이름', '별의 축복', '태초의 손길'][k]}`, desc: `${g.name}의 수확 2배`, cost: g.cost * TIER_COST[k], req: S => S.gens[i] >= n })));
+  [[100, '손바닥 장갑'], [1500, '수확 바구니'], [3e4, '버섯 칼'], [8e5, '튼튼한 손수레'], [3e7, '수확의 노래'], [1e9, '황금 바구니'], [3e10, '달빛 낫'], [8e11, '요정의 장갑'], [2e13, '숲의 축복'], [5e14, '천 개의 손'], [1e16, '별빛 손가락'], [5e17, '거인의 손'], [2e19, '바람의 손'], [1e21, '용의 발톱'], [5e22, '세계수의 손'], [2e24, '버섯 신의 손'], [1e27, '은하의 손'], [5e29, '시간의 손'], [2e32, '봉황의 깃'], [1e35, '세계수의 뿌리'], [5e37, '꿈의 손'], [2e40, '태초의 손'], [1e43, '고양이 발바닥']]
     .forEach(([c, n], k) => UPGRADES.push({ id: `c${k}`, kind: 'click', icon: 'hand', name: n, desc: '누르기 수확 2배', cost: c, req: S => S.total >= c * 0.4 }));
-  [[3e4, 1], [1e6, 1], [3e7, 2], [1e9, 2], [5e10, 2], [3e12, 3], [2e14, 3], [1e16, 3], [1e18, 4], [1e20, 4], [1e22, 5]]
+  [[3e4, 1], [1e6, 1], [3e7, 2], [1e9, 2], [5e10, 2], [3e12, 3], [2e14, 3], [1e16, 3], [1e18, 4], [1e20, 4], [1e22, 5], [1e25, 5], [1e28, 5], [1e32, 6], [1e36, 6], [1e40, 6]]
     .forEach(([c, p], k) => UPGRADES.push({ id: `r${k}`, kind: 'res', pct: p, icon: 'note', name: `포자 바람 ${k + 1}`, desc: `누를 때마다 초당 수확의 ${p}%를 더 받음`, cost: c, req: S => S.total >= c * 0.4 }));
-  ['첫 잔치', '마을 잔치', '숲 잔치', '달맞이 잔치', '수확제', '별 잔치', '용의 잔치', '천년 잔치', '세계수 잔치', '버섯 신의 잔치']
+  ['첫 잔치', '마을 잔치', '숲 잔치', '달맞이 잔치', '수확제', '별 잔치', '용의 잔치', '천년 잔치', '세계수 잔치', '버섯 신의 잔치', '은하 잔치', '시간의 잔치', '봉황 잔치', '별고래 잔치', '꿈의 잔치', '신령의 잔치', '태초의 잔치', '고양이 잔치']
     .forEach((n, k) => { const c = 1e9 * 150 ** k; UPGRADES.push({ id: `f${k}`, kind: 'all', icon: 'note', name: n, desc: '모든 버섯 수확 1.5배', cost: c, req: S => S.total >= c * 0.3 }) });
   const UPG = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
   const CRIT_P = 0.06, CRIT_X = 7, CHORUS_WINDOW = 2000, PET_CD = 12000;
@@ -69,27 +82,27 @@
   const LOG_UPS = [
     { id: 'slot', name: '자리 늘리기', desc: '버섯이 자라는 자리 +1', max: 6, cost: lv => 5e4 * 12 ** lv },
     { id: 'speed', name: '촉촉한 이끼', desc: '자라는 시간 15% 단축', max: 12, cost: lv => 2e5 * 8 ** lv },
-    { id: 'feed', name: '영양제', desc: '통나무 수확 보상 1.5배', max: 10, cost: lv => 1e7 * 15 ** lv },
+    { id: 'feed', name: '영양제', desc: '통나무 수확 보상 1.5배', max: 30, cost: lv => 1e7 * 15 ** lv },
     { id: 'rare', name: '귀한 포자', desc: '드문 버섯이 더 자주 돋는다', max: 10, cost: lv => 1e6 * 10 ** lv },
     { id: 'auto', name: '수확 바구니', desc: '다 자란 버섯을 알아서 딴다 (자리를 비워도)', max: 1, cost: lv => 1e9 },
   ];
   const LOGUP = Object.fromEntries(LOG_UPS.map(u => [u.id, u]));
   /* ================= 마을 짓기 (모두가 버섯을 보태 짓는다) ================= */
   const TOWN = [
-    { id: 'bell', name: '종탑', base: 5e6, max: 5, desc: '황금 송로가 12%씩 더 자주 솟는다' },
-    { id: 'mill', name: '풍차', base: 1e7, max: 10, desc: '모든 버섯 수확 ×1.25' },
+    { id: 'bell', name: '종탑', base: 5e6, max: 10, desc: '황금 송로가 12%씩 더 자주 솟는다' },
+    { id: 'mill', name: '풍차', base: 1e7, max: 25, desc: '모든 버섯 수확 ×1.25' },
     { id: 'inn', name: '여관', base: 2e7, max: 5, desc: '자리를 비운 동안의 수확 한도 +4시간' },
-    { id: 'dojo', name: '훈련장', base: 5e7, max: 5, desc: '영웅 공격 +8%' },
-    { id: 'spa', name: '온천', base: 5e7, max: 5, desc: '영웅 체력 +10%' },
-    { id: 'market', name: '장터', base: 1e8, max: 5, desc: '전투 버섯 보상 +30%' },
-    { id: 'library', name: '도서관', base: 2e8, max: 5, desc: '도감 보너스 +20%' },
+    { id: 'dojo', name: '훈련장', base: 5e7, max: 20, desc: '영웅 공격 +8%' },
+    { id: 'spa', name: '온천', base: 5e7, max: 20, desc: '영웅 체력 +10%' },
+    { id: 'market', name: '장터', base: 1e8, max: 15, desc: '전투 버섯 보상 +30%' },
+    { id: 'library', name: '도서관', base: 2e8, max: 15, desc: '도감 보너스 +20%' },
     { id: 'lamp', name: '등불탑', base: 1e9, max: 3, desc: '랜턴 +1턴' },
-    { id: 'bakery', name: '버섯 빵집', base: 3e9, max: 8, desc: '누르기 수확 ×1.5' },
-    { id: 'garden', name: '꽃밭', base: 8e9, max: 8, desc: '쓰다듬기 선물 ×1.5' },
+    { id: 'bakery', name: '버섯 빵집', base: 3e9, max: 20, desc: '누르기 수확 ×1.5' },
+    { id: 'garden', name: '꽃밭', base: 8e9, max: 20, desc: '쓰다듬기 선물 ×1.5' },
     { id: 'clock', name: '시계탑', base: 2e10, max: 6, desc: '통나무 버섯이 10% 빨리 자란다' },
-    { id: 'wellt', name: '소원 우물', base: 5e10, max: 6, desc: '황금 송로 보상 ×1.5' },
+    { id: 'wellt', name: '소원 우물', base: 5e10, max: 20, desc: '황금 송로 보상 ×1.5' },
     { id: 'statue', name: '황금 동상', base: 2e11, max: 5, desc: '대성공 누르기 배수 +2' },
-    { id: 'harbor', name: '항구', base: 1e12, max: 10, desc: '모든 버섯 수확 ×1.3' },
+    { id: 'harbor', name: '항구', base: 1e12, max: 25, desc: '모든 버섯 수확 ×1.3' },
   ];
   const TOWNS = Object.fromEntries(TOWN.map(t => [t.id, t])), townCost = (id, lv) => TOWNS[id].base * 20 ** lv;
 
@@ -104,8 +117,25 @@
     { id: 'gold', name: '송로 냄새', desc: '황금 송로 보상 2배', max: 5, cost: lv => Math.ceil(3 * 2 ** lv) },
     { id: 'evt', name: '북소리', desc: '돌발 이벤트 보상 1.5배', max: 6, cost: lv => Math.ceil(3 * 1.8 ** lv) },
     { id: 'jar', name: '큰 항아리', desc: '항아리에 담는 양 1.5배', max: 6, cost: lv => Math.ceil(3 * 1.8 ** lv) },
+    { id: 'steward', name: '농장 집사', desc: '버섯밭·소동물을 알아서 들인다 (농장 탭에서 켜고 끈다)', max: 1, cost: lv => 12 },
   ];
   const PERK = Object.fromEntries(PERKS.map(x => [x.id, x])), SEASON_MIN = 1e12, SEASON_NAMES = ['봄', '여름', '가을', '겨울'];
+  /* ================= 업적: 하나마다 수확 +1% ================= */
+  const ACH = [];
+  { const add = (id, name, desc, ok) => ACH.push({ id, name, desc, ok }), sum = a => a.reduce((x, y) => x + y, 0), life = S => (S.life || 0) + S.total;
+    [[100, '첫 손맛'], [1000, '부지런한 손'], [1e4, '굳은살'], [1e5, '전설의 손가락']].forEach(([n, t]) => add('ck' + n, t, `그루터기 ${n.toLocaleString('ko-KR')}번 누르기`, S => S.stats.clicks >= n));
+    [[1e6, '첫 수레'], [1e9, '곳간 가득'], [1e12, '버섯 부자'], [1e15, '버섯 재벌'], [1e18, '버섯 왕국'], [1e21, '버섯 제국'], [1e24, '버섯 신화'], [1e28, '버섯 은하'], [1e32, '버섯 우주'], [1e36, '버섯 차원'], [1e40, '태초의 농부']].forEach(([n, t]) => add('tt' + n, t, `지금까지 버섯 ${fmt(n)} 모으기`, S => life(S) >= n));
+    [[100, '북적북적'], [500, '큰 농장'], [1000, '대농장'], [2000, '끝없는 밭'], [4000, '버섯 대륙'], [7000, '버섯 행성']].forEach(([n, t]) => add('gn' + n, t, `버섯밭·소동물 모두 ${n}개`, S => sum(S.gens) >= n));
+    [[8, '여덟 식구'], [12, '열두 식구'], [16, '열여섯 식구'], [20, '스무 식구'], [26, '스물여섯 식구'], [32, '모두 모였다']].forEach(([n, t]) => add('kd' + n, t, `버섯밭·소동물 ${n}종 들이기`, S => S.gens.filter(x => x > 0).length >= n));
+    [[10, '수집가'], [20, '버섯 학자'], [30, '도감 장인'], [40, '도감 완성']].forEach(([n, t]) => add('dx' + n, t, `도감 ${n}종 찾기`, S => dexFound(S) >= n));
+    [[10, '오솔길 너머'], [20, '늪을 건너'], [30, '협곡 끝'], [50, '숲의 심장'], [75, '덩굴의 끝'], [100, '덩굴 너머']].forEach(([n, t]) => add('st' + n, t, `스테이지 ${n} 돌파`, S => S.stage >= n));
+    [[1, '아이비른 격퇴'], [3, '덩굴 사냥꾼'], [5, '정원의 주인'], [10, '아이비른의 악몽'], [20, '숲의 수호자']].forEach(([n, t]) => add('rd' + n, t, `레이드 ${n}번 격퇴`, S => S.raid.lv >= n));
+    [[1, '첫 계절'], [3, '세 번의 계절'], [10, '열 번의 계절']].forEach(([n, t]) => add('sn' + n, t, `계절 ${n}번 넘기기`, S => (S.seasons || 0) >= n));
+    [[10, '작은 마을'], [30, '번듯한 마을'], [60, '큰 마을'], [120, '도시'], [200, '버섯 수도']].forEach(([n, t]) => add('tw' + n, t, `마을 건물 단계 합계 ${n}`, S => TOWN.reduce((x, T) => x + tlv(S, T.id), 0) >= n));
+    [[50, '다정한 손'], [500, '소동물의 친구']].forEach(([n, t]) => add('pt' + n, t, `소동물 ${n}번 쓰다듬기`, S => S.stats.pets >= n));
+    [[10, '송로 사냥꾼'], [100, '송로 박사']].forEach(([n, t]) => add('gd' + n, t, `황금 송로 ${n}개 캐기`, S => S.stats.golds >= n));
+    [[5, '심부름꾼'], [20, '해결사'], [50, '마을의 기둥']].forEach(([n, t]) => add('qs' + n, t, `의뢰 ${n}개 끝내기`, S => (S.stamp || 0) >= n)); }
+  function achTick(S) { if (!Array.isArray(S.ach)) S.ach = []; const out = []; for (const a of ACH) if (!S.ach.includes(a.id) && a.ok(S)) { S.ach.push(a.id); out.push(a) } return out }
   /* ================= 의뢰 ================= */
   const QUESTS = [
     { type: 'click', min: 300, max: 900, text: n => `그루터기 ${n}번 누르기` }, { type: 'pet', min: 8, max: 20, text: n => `소동물 ${n}번 쓰다듬기` },
@@ -198,6 +228,7 @@
     S.heroes = Object.assign(F.heroes, S.heroes); S.stats = Object.assign(F.stats, S.stats); S.raid = Object.assign(F.raid, S.raid);
     if (!Array.isArray(S.party) || S.party.length !== 4 || S.party.some(h => !HEROES[h]) || new Set(S.party).size !== 4) S.party = DEFAULT_PARTY.slice();
     ['mush', 'total', 'medals', 'stage'].forEach(k => { if (!isFinite(S[k]) || S[k] < 0) S[k] = 0 });
+    if (S.sporeV !== 2) { if (S.sporeAll > 4000 * Math.max(1, S.seasons || 0)) { S.sporeAll = 1300 * Math.max(1, S.seasons || 0); S.spore = S.sporeAll; S.perks = {} } S.sporeV = 2 }
     if (!S.log || !Array.isArray(S.log.slots)) S.log = { slots: [] }; for (const k of ['dex', 'logUp', 'town', 'perks', 'who']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
     for (const k of ['spore', 'sporeAll', 'seasons', 'life', 'stamp']) if (!isFinite(S[k]) || S[k] < 0) S[k] = 0; if (!Array.isArray(S.jars)) S.jars = [null, null, null]; if (!Array.isArray(S.quests)) S.quests = []; S.quests = S.quests.filter(q => q && QUEST[q.type]); S.evt = null; if (!(S.nextEvt > now)) S.nextEvt = now + 120000 + rand() * 120000; fillQuests(S);
     S.gold = null; if (S.nextGold < now) S.nextGold = now + 20000 + rand() * 30000;
@@ -214,7 +245,7 @@
   const hn = (S, ...ids) => ids.reduce((n, id) => n + (has(S, id) ? 1 : 0), 0);   // 연 쪽지 수
   const critX = S => CRIT_X + 2 * tlv(S, 'statue');
   const plv = (S, id) => (S.perks && S.perks[id]) || 0;
-  const globalMult = S => (1 + 0.01 * (S.sporeAll || 0)) * 1.5 ** plv(S, 'gen') * stageMult(S) * raidMult(S) * 1.25 ** hn(S, 'g1', 'g4') * 1.25 ** tlv(S, 'mill') * 1.3 ** tlv(S, 'harbor') * 1.5 ** countU(S, 'all') * (1 + dexBonus(S));
+  const globalMult = S => (1 + 0.01 * ((S.ach && S.ach.length) || 0)) * (1 + 0.01 * (S.sporeAll || 0)) * 1.5 ** plv(S, 'gen') * stageMult(S) * raidMult(S) * 1.25 ** hn(S, 'g1', 'g4') * 1.25 ** tlv(S, 'mill') * 1.3 ** tlv(S, 'harbor') * 1.5 ** countU(S, 'all') * (1 + dexBonus(S));
   const genMult = (S, i) => 2 ** TIER_AT.reduce((n, _, k) => n + (hasU(S, `g${i}_${k}`) ? 1 : 0), 0);
   const genRate = (S, i) => GENS[i].rate * genMult(S, i) * globalMult(S);
   function baseMps(S) { let s = 0; for (let i = 0; i < GENS.length; i++) s += S.gens[i] * genRate(S, i); return s }
@@ -293,13 +324,15 @@
   function jarPut(S, now, i, frac) { if (!(i >= 0 && i < 3)) return '없는 항아리예요'; if (S.jars[i]) return '이미 담가 두었어요'; const amt = Math.min(S.mush * Math.max(0.05, Math.min(1, frac || 0.5)), jarCap(S)); if (amt < 1) return '버섯이 모자라요'; S.mush -= amt; S.jars[i] = { amt, at: now }; return { amt } }
   function jarOpen(S, now, i) { const j = S.jars[i]; if (!j) return '빈 항아리예요'; const h = (now - j.at) / 3.6e6, m = jarMult(h), lucky = h >= 0.5 && rand() < 0.1, got = j.amt * m * (lucky ? 2 : 1); earn(S, got); S.jars[i] = null; if (h >= 0.5) bump(S, 'jar', 1); return { got, m, lucky, h } }
   // ---- 계절 넘기기: 농장을 처음으로 되돌리고 포자를 받는다. 도감, 통나무, 마을, 계획판, 훈장, 의뢰는 남는다
-  const sporeGain = S => S.total < SEASON_MIN ? 0 : Math.floor(10 * (S.total / SEASON_MIN) ** 0.33);
+  const sporeGain = S => S.total < SEASON_MIN ? 0 : Math.floor(1.5 * (Math.log10(S.total) - 11) ** 2.2);   // 1조에 1개, 자릿수가 늘수록 조금씩 더
   function newSeason(S, now) {
     const g = sporeGain(S); if (g < 1) return `이번 계절에 버섯을 ${fmt(SEASON_MIN)} 넘게 모아야 넘길 수 있어요`;
     S.spore += g; S.sporeAll += g; S.seasons++; S.life += S.total; const st = plv(S, 'start'); S.mush = st ? 1e4 * 10 ** (st - 1) : 0; S.total = S.mush;
     S.gens = GENS.map(() => 0); S.upg = []; for (const h in S.heroes) S.heroes[h].lv = 1 + 10 * plv(S, 'herolv'); S.stage = 0; S.raid = { lv: 0, hp: raidHp(0) };
     S.gold = null; S.nextGold = now + 50000; S.clickUntil = 0; S.prodUntil = 0; S.pets = {}; S.jars = [null, null, null]; S.evt = null; S.nextEvt = now + 200000; return { g };
   }
+  // 농장 집사: 가진 버섯의 5분의 1 안에서 수확 대비 가장 싼 것을 들인다
+  function steward(S) { if (!plv(S, 'steward') || !S.autoBuy) return 0; let n = 0; for (let g = 0; g < 12; g++) { let best = -1, bv = 0; for (let i = 0; i < GENS.length; i++) { const c = genCost(i, S.gens[i], 1); if (c <= S.mush * 0.2) { const v = GENS[i].rate * genMult(S, i) / c; if (v > bv) { bv = v; best = i } } } if (best < 0) break; S.mush -= genCost(best, S.gens[best], 1); S.gens[best]++; n++ } return n }
   function buyPerk(S, id) { const P = PERK[id]; if (!P) return '없는 것이에요'; const lv = plv(S, id); if (lv >= P.max) return '끝까지 올렸어요'; const c = P.cost(lv); if (S.spore < c) return '포자가 모자라요'; S.spore -= c; S.perks[id] = lv + 1; return { lv: lv + 1 } }
   function openNode(S, id) { if (!NODE[id] || !nodeOpen(S, id)) return '아직 열 수 없어요'; if (S.medals < NODE[id].cost) return '훈장이 모자라요'; S.medals -= NODE[id].cost; S.nodes.push(id); return { id } }
   function setParty(S, slot, hero) { if (!HEROES[hero] || !(slot >= 0 && slot < 4)) return '잘못된 자리예요'; const cur = S.party.indexOf(hero); if (cur >= 0) S.party[cur] = S.party[slot]; S.party[slot] = hero; return true }
@@ -482,7 +515,6 @@
     out.mush *= (1 + 0.3 * tlv(S, 'market')) * (has(S, 'c5') ? 1.5 : 1); earn(S, out.mush); S.medals += out.medals; return out;
   }
 
-  const UNITS = ['', '만', '억', '조', '경', '해', '자', '양', '구', '간', '정', '재', '극'];
   function fmt(x) {
     if (!isFinite(x)) return '∞'; if (x < 0) return '-' + fmt(-x);
     if (x < 10) return (Math.floor(x * 10) / 10).toString(); if (x < 1e4) return Math.floor(x).toLocaleString('ko-KR');
@@ -491,7 +523,7 @@
     return (s.includes('.') ? s.replace(/\.?0+$/, '') : s) + UNITS[u];
   }
 
-  const RULES = { PERKS, PERK, SEASON_MIN, SEASON_NAMES, QUESTS, QUEST, plv, fillQuests, bump, claim, credit, evtTick, evtHit, jarMult, jarCap, jarPut, jarOpen, sporeGain, newSeason, buyPerk, critX, SPECIES, SP, RAR_NAME, STAR_AT, LOG_UPS, LOGUP, TOWN, TOWNS, townCost, tlv, lup, dexFound, dexStars, dexBonus, logSlots, ripe, logTick, harvest, harvestAll, buyLogUp, give, GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, CHORUS_WINDOW, PET_CD, HEROES, HERO_IDS, DEFAULT_PARTY, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
+  const RULES = { ACH, achTick, steward, PERKS, PERK, SEASON_MIN, SEASON_NAMES, QUESTS, QUEST, plv, fillQuests, bump, claim, credit, evtTick, evtHit, jarMult, jarCap, jarPut, jarOpen, sporeGain, newSeason, buyPerk, critX, SPECIES, SP, RAR_NAME, STAR_AT, LOG_UPS, LOGUP, TOWN, TOWNS, townCost, tlv, lup, dexFound, dexStars, dexBonus, logSlots, ripe, logTick, harvest, harvestAll, buyLogUp, give, GENS, GROW, TIER_AT, UPGRADES, UPG, CRIT_P, CRIT_X, CHORUS_WINDOW, PET_CD, HEROES, HERO_IDS, DEFAULT_PARTY, AP, FOES, INTENT, REGIONS, NODES, NODE, NODE_COLS,
     lvMult, lvCost, regionOf, stageFoes, raidHp, raidScale, sHp, sAtk, has, hasU, nodeOpen, fresh, fix, stageMult, raidMult, globalMult, genMult, genRate, baseMps, mps, clickValue, chorusMult,
     farmTick, clicks, genCost, maxBuy, buyGen, buyUpg, lvHero, pet, pickGold, offline, openNode, setParty, lanternMax, raidOpen,
     startBattle, targets, order, foeShield, foeWeak, act, endTurn, partyDone, beginEnemy, enemyStep, aiAct, applyBattle, fmt };

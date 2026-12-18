@@ -243,6 +243,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
 .rk{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr .8fr;gap:6px;padding:9px 6px;font:500 18px var(--label);border-top:2px dashed rgba(106,86,64,.25)}
 .rk.head{font-weight:700;color:var(--muted);border-top:0}.rk.me{background:#fff5dc}.rk span:not(:first-child){text-align:right}
 .rk i{display:inline-block;margin-left:6px;padding:1px 7px;background:var(--accent);color:#fff;font:700 13px var(--label);font-style:normal}
+.achs{display:grid;grid-template-columns:repeat(12,1fr);gap:7px}.achs i{display:block;aspect-ratio:1;background:#d9cdb0;box-shadow:inset 0 0 0 3px rgba(43,33,24,.25)}.achs i.on{background:var(--accent2);box-shadow:inset 0 0 0 3px var(--ink)}
 #hallBack{left:60px;top:962px;width:300px;height:84px;font-size:36px}
 .seasonBox{padding:16px 14px 18px;background:#fff5dc;margin-bottom:8px;display:grid;grid-template-columns:1fr 190px;gap:6px 14px;align-items:center}
 .seasonBox b{font-size:34px}.seasonBox p{grid-column:1;margin:0;font-size:17px;line-height:1.5;color:var(--muted)}.seasonBox p b{font:700 20px var(--label);color:var(--accent)}
@@ -352,7 +353,7 @@ button{font:inherit;color:inherit;cursor:var(--cur);border:0;padding:0;backgroun
     <button class="btn wood disp menuBtn" data-act="menu" style="pointer-events:auto">메뉴 <span class="key">Esc</span></button>
     <div id="shop" class="paper" style="pointer-events:auto">
       <div id="shopTabs"><button data-act="tab" data-t="gens" class="on">농장</button><button data-act="tab" data-t="ups">강화<i class="dot hidden" id="upDot"></i></button><button data-act="tab" data-t="heroes">영웅<i class="dot hidden" id="heroDot"></i></button><button data-act="tab" data-t="town">마을</button><button data-act="tab" data-t="season">계절</button></div>
-      <div id="qty"><button data-act="qty" data-q="1" class="on">1</button><button data-act="qty" data-q="10">10</button><button data-act="qty" data-q="max">최대</button></div>
+      <div id="qty"><button id="autoBuyBtn" class="hidden" data-act="autoBuy" style="width:120px;margin-right:auto">집사</button><button data-act="qty" data-q="1" class="on">1</button><button data-act="qty" data-q="10">10</button><button data-act="qty" data-q="max">최대</button></div>
       <div id="shopList"></div>
     </div>
     <div id="farmBtns" style="pointer-events:auto">

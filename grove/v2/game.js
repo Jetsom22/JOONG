@@ -69,7 +69,7 @@ const SND = { ctx: null, last: {},
 const CID = (() => { let c = store.get('gv2_cid'); if (!c || !/^[a-z0-9]{6,24}$/.test(c)) { c = ''; while (c.length < 10) c += Math.random().toString(36).slice(2); c = c.slice(0, 10); store.set('gv2_cid', c) } return c })();
 let myName = (store.get('gv2_name') || '').slice(0, 10) || '농장지기';
 let S = null, slot = -1, scr = 'title', B = null, out = null, owners = {}, paused = false, dormant = false;
-const VER = '20261218-000500';   // 판 번호. ver.txt 와 같다
+const VER = '20261218-004458';   // 판 번호. ver.txt 와 같다
 let EX = null, LOG = [], PRES = {}, seenBid = 0;   // 원정 모집 상태, 소식, 다른 사람의 위치
 let RS = null;                                 // 리더가 아닐 때 리더가 보내 주는 상태
 const COLORS = ['#c8432a', '#2f5f8a', '#e8b03a', '#6b4fa0'];
@@ -126,7 +126,7 @@ function loadSlot(i) {
 function offMsg(off) { msg(`<h2>다녀오셨어요</h2><p>자리를 비운 ${dur(off.sec)} 동안 버섯밭과 소동물들이 버섯을 모아 두었어요.</p><p style="font:400 54px var(--disp);color:var(--accent)">+${fmt(off.amt)}</p><button class="btn hot disp" data-act="closeOv">고마워!</button>`) }
 
 /* ---------- 농장 ---------- */
-const GEN_COL = { pot: '#c8432a', log: '#c9a06a', shelf: '#8a5c3a', house: '#6b4fa0', squirrel: '#c9783a', hedgehog: '#8a6a4a', mole: '#5a5560', raccoon: '#8a8f98', cave: '#3a4a6a', owl: '#b08a5a', tree: '#3f8f5a', deer: '#b98552', well: '#5a9fd6', fox: '#e0762a', cloud: '#dfe9f5', bear: '#7a5236', crystal: '#7fd6d0', crane: '#f0f0f0', meteor: '#f2c84b', dragon: '#3fa07a' };
+const GEN_COL = { pot: '#c8432a', log: '#c9a06a', shelf: '#8a5c3a', house: '#6b4fa0', squirrel: '#c9783a', hedgehog: '#8a6a4a', mole: '#5a5560', raccoon: '#8a8f98', cave: '#3a4a6a', owl: '#b08a5a', tree: '#3f8f5a', deer: '#b98552', well: '#5a9fd6', fox: '#e0762a', cloud: '#dfe9f5', bear: '#7a5236', crystal: '#7fd6d0', crane: '#f0f0f0', meteor: '#f2c84b', dragon: '#3fa07a', fall: '#7fd0f0', rabbit: '#f4efe4', sun: '#f2a23a', shep: '#c8b8ff', time: '#5a6a8a', phoenix: '#ff7a2a', world: '#2f7a48', whale: '#2f5f8a', dream: '#ff8fb3', spirit: '#3fd0c0', origin: '#b03c62', cat: '#e8b03a' };
 function genIcon(id) {
   const g = R.GENS.find(x => x.id === id), c = GEN_COL[id];
   if (g.kind === 'm') return `<svg class="ic" viewBox="0 0 72 72"><rect width="72" height="72" fill="#ead9b2"/><path d="M10 40 C10 14 62 14 62 40 C52 47 20 47 10 40Z" fill="${c}" stroke="#2b2118" stroke-width="3"/><circle cx="26" cy="30" r="5" fill="#f6ecd4"/><circle cx="44" cy="27" r="4" fill="#f6ecd4"/><rect x="28" y="42" width="16" height="22" rx="6" fill="#f6ecd4" stroke="#2b2118" stroke-width="3"/></svg>`;
@@ -155,7 +155,7 @@ function renderFarm() {
   const xe = $('#exTag'); xe.classList.toggle('hidden', !xt); if (xe.dataset.k !== xt) { xe.dataset.k = xt; xe.innerHTML = xt }
   const fh = LOG.filter(l => t - l.t < 30000).map(l => `<div>${esc(l.x)}</div>`).join(''); if ($('#feed').innerHTML !== fh) $('#feed').innerHTML = fh;
   // 상점
-  const list = $('#shopList'); $('#qty').classList.toggle('hidden', ui.tab !== 'gens');
+  const list = $('#shopList'); $('#qty').classList.toggle('hidden', ui.tab !== 'gens'); { const ab = $('#autoBuyBtn'); ab.classList.toggle('hidden', !R.plv(g, 'steward')); ab.classList.toggle('on', !!g.autoBuy); ab.textContent = g.autoBuy ? '집사 켜짐' : '집사 꺼짐' }
   if (ui.tab === 'gens') {
     const vis = R.GENS.map((G, i) => g.gens[i] > 0 || i === 0 || g.total >= G.cost * 0.3), firstLock = vis.indexOf(false);
     const key = 'g' + vis.join('') + ui.qty;
@@ -198,6 +198,7 @@ function doFarm(a, cid) {
   else if (a.t === 'lv') { r = R.lvHero(S, String(a.id)); if (typeof r !== 'string') { SND.play('buy'); flashRow(`.row[data-h="${a.id}"]`); logAdd(`${nameOf(cid)}님이 ${R.HEROES[a.id].name}의 레벨을 올렸어요`) } }
   else if (a.t === 'harv' || a.t === 'harvAll') { const list = a.t === 'harv' ? [R.harvest(S, t, a.i | 0)].filter(Boolean) : R.harvestAll(S, t); if (!list.length) return null; R.credit(S, cid, nameOf(cid), 'harv', list.length); list.filter(x => x.first).forEach(x => logAdd(`${nameOf(cid)}님이 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); if (cid === CID) harvFx(list); else hostSend({ to: cid, d: { t: 'hfx', r: list } }); saveSoon(); sendState(); if (scr === 'log') renderLog(); return list }
   else if (a.t === 'logUp') { r = R.buyLogUp(S, String(a.k)); if (typeof r !== 'string') { SND.play('lv'); logAdd(`${nameOf(cid)}님이 통나무를 가꿨어요: ${R.LOGUP[a.k].name}`); R.logTick(S, t); if (scr === 'log') renderLog() } }
+  else if (a.t === 'autoBuy') { S.autoBuy = !S.autoBuy; r = { on: S.autoBuy }; logAdd(`${nameOf(cid)}님이 농장 집사를 ${S.autoBuy ? '켰어요' : '껐어요'}`) }
   else if (a.t === 'season') { if (EX || (B && !B.end)) return '원정이 끝난 뒤에 넘길 수 있어요'; r = R.newSeason(S, t); if (typeof r !== 'string') { spritesKey = ''; shopKey = ''; logAdd(`${nameOf(cid)}님이 계절을 넘겼어요. 포자 +${fmt(r.g)}`); hostSend({ to: '*', d: { t: 'seasonfx', g: r.g } }); seasonFx(r.g); save(); srvSave() } }
   else if (a.t === 'perk') { r = R.buyPerk(S, String(a.id)); if (typeof r !== 'string') { SND.play('lv'); logAdd(`${nameOf(cid)}님이 포자로 「${R.PERK[a.id].name}」을 익혔어요`) } }
   else if (a.t === 'claim') { r = R.claim(S, a.i | 0); if (typeof r !== 'string') { SND.play('win'); logAdd(`${nameOf(cid)}님이 의뢰를 끝냈어요: ${r.text}${r.medal ? ' · 훈장 +1' : ''}`); tell(cid, `의뢰 보상 +${fmt(r.mush)}${r.medal ? ' · 훈장 +1' : ''}`) } }
@@ -338,8 +339,9 @@ function renderHall() {
   const qh = `<h3>의뢰 게시판</h3><p class="hsub">다 같이 채워요. 끝낼 때마다 버섯과 도장 하나, 도장 셋마다 훈장 하나. 지금 도장 ${(g.stamp | 0) % 3} / 3</p>` + (g.quests || []).map((q, i) => { const done = q.have >= q.need; return `<div class="quest ${done ? 'done' : ''}"><b>${R.QUEST[q.type].text(q.need)}</b><span class="tbar"><i style="width:${(q.have / q.need * 100).toFixed(0)}%"></i></span><p>${fmt(q.have)} / ${fmt(q.need)}</p><button class="buy ${done ? 'hotb' : ''}" data-act="claim" data-i="${i}" ${done ? '' : 'disabled'}>${done ? '보상 받기' : '진행 중'}</button></div>` }).join('');
   if ($('#hallQuests').innerHTML !== qh) $('#hallQuests').innerHTML = qh;
   const W = Object.entries(g.who || {}).map(([cid, w]) => Object.assign({ cid }, w)), top = k => { const b = W.slice().sort((a, b) => (b[k] || 0) - (a[k] || 0))[0]; return b && b[k] > 0 ? b.cid : null }, T = { click: top('click'), give: top('give'), harv: top('harv'), evt: top('evt') }, TN = { click: '손가락왕', give: '큰손', harv: '버섯박사', evt: '해결사' };
-  const rh = '<h3>기여 순위</h3><p class="hsub">이 농장에서 누가 무엇을 얼마나 했는지예요.</p><div class="rk head"><span>이름</span><span>누르기</span><span>보탬</span><span>수확</span><span>이벤트</span></div>' + (W.length ? W.sort((a, b) => (b.click || 0) - (a.click || 0)).slice(0, 10).map(w => `<div class="rk ${w.cid === CID ? 'me' : ''}"><span>${esc(w.name || '친구')}${Object.keys(T).filter(k => T[k] === w.cid).map(k => `<i>${TN[k]}</i>`).join('')}</span><span>${fmt(w.click || 0)}</span><span>${fmt(w.give || 0)}</span><span>${fmt(w.harv || 0)}</span><span>${fmt(w.evt || 0)}</span></div>`).join('') : '<p class="hsub">아직 기록이 없어요. 눌러 보세요.</p>');
-  if ($('#hallRank').innerHTML !== rh) $('#hallRank').innerHTML = rh;
+  const rh = '<h3>기여 순위</h3><p class="hsub">이 농장에서 누가 무엇을 얼마나 했는지예요.</p><div class="rk head"><span>이름</span><span>누르기</span><span>보탬</span><span>수확</span><span>이벤트</span></div>' + (W.length ? W.sort((a, b) => (b.click || 0) - (a.click || 0)).slice(0, 6).map(w => `<div class="rk ${w.cid === CID ? 'me' : ''}"><span>${esc(w.name || '친구')}${Object.keys(T).filter(k => T[k] === w.cid).map(k => `<i>${TN[k]}</i>`).join('')}</span><span>${fmt(w.click || 0)}</span><span>${fmt(w.give || 0)}</span><span>${fmt(w.harv || 0)}</span><span>${fmt(w.evt || 0)}</span></div>`).join('') : '<p class="hsub">아직 기록이 없어요. 눌러 보세요.</p>');
+  const got = g.ach || [], ah = `<h3 style="margin-top:22px">업적 <span style="font-size:26px;color:var(--accent)">${got.length} / ${R.ACH.length}</span></h3><p class="hsub">하나마다 버섯 수확 +1%. 지금 +${got.length}%. 올려 보면 조건이 보여요.</p><div class="achs">` + R.ACH.map(a => `<i class="${got.includes(a.id) ? 'on' : ''}" data-tip="${esc(`<b>${a.name}</b>${a.desc}`)}"></i>`).join('') + '</div>';
+  if ($('#hallRank').innerHTML !== rh + ah) $('#hallRank').innerHTML = rh + ah;
 }
 
 /* ---------- 계획판 ---------- */
@@ -391,7 +393,7 @@ function drawTitle(t) { ctx.drawImage(bgForest('title'), 0, 0); drawImg(pic(FULL
 /* ---------- 캔버스: 농장 ---------- */
 const STUMP = [610, 720], MUSH_AT = [[-90, -30, 62, 0], [10, -52, 86, 1], [100, -22, 58, 2], [-30, 10, 50, 1], [60, 22, 46, 0], [-140, 12, 40, 2], [150, 18, 38, 1], [-60, -70, 44, 2], [70, -84, 40, 0]];
 let squash = 0, sprites = [], spritesKey = '';
-function syncSprites(g) { const key = g.gens.join(); if (key === spritesKey) return; spritesKey = key; const old = sprites; sprites = []; R.GENS.forEach((G, i) => { if (G.kind !== 'a') return; const n = Math.min(i < 8 ? 2 : 1, g.gens[i]); for (let k = 0; k < n; k++) sprites.push(old.find(s => s.i === i && s.k === k) || { i, k, x: 150 + Math.random() * 950, y: 880 + Math.random() * 50, tx: 0, ty: 0, wait: Math.random() * 2, flip: false, heart: 0 }) }) }
+function syncSprites(g) { const key = g.gens.join(); if (key === spritesKey) return; spritesKey = key; const old = sprites; sprites = []; const hi = R.GENS.map((G, i) => i).filter(i => i >= 8 && R.GENS[i].kind === 'a' && g.gens[i] > 0).slice(-6); R.GENS.forEach((G, i) => { if (G.kind !== 'a') return; const n = i < 8 ? Math.min(2, g.gens[i]) : hi.includes(i) ? 1 : 0; for (let k = 0; k < n; k++) sprites.push(old.find(s => s.i === i && s.k === k) || { i, k, x: 150 + Math.random() * 950, y: 880 + Math.random() * 50, tx: 0, ty: 0, wait: Math.random() * 2, flip: false, heart: 0 }) }) }
 function drawAnimal(sp, t) {
   const id = R.GENS[sp.i].id, c = GEN_COL[id], hop = sp.wait > 0 ? 0 : Math.abs(Math.sin(t / 110 + sp.k)) * 10; ctx.save(); ctx.translate(sp.x, sp.y - hop); if (sp.flip) ctx.scale(-1, 1);
   ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.beginPath(); ctx.ellipse(0, hop + 4, 38, 9, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
@@ -590,7 +592,8 @@ function click(a, el) {
     case 'join': readName(); store.set('gv2_name', myName); toast('함께 키우는 농장에 들어가는 중…'); enterRoom(WANT_ROOM || WORLD, {}); break;
     case 'host': if (S && NET.mode === 'solo') { toast('서버에 농장을 올리는 중…'); enterRoom(genCode(), { create: true, fresh: true, local: S }) } break;
     case 'tab': ui.tab = d.t; document.querySelectorAll('#shopTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === d.t)); shopKey = ''; renderFarm(); break;
-    case 'qty': ui.qty = d.q; document.querySelectorAll('#qty button').forEach(b => b.classList.toggle('on', b.dataset.q === d.q)); shopKey = ''; renderFarm(); break;
+    case 'autoBuy': farmAct({ t: 'autoBuy' }); break;
+    case 'qty': ui.qty = d.q; document.querySelectorAll('#qty button[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === d.q)); shopKey = ''; renderFarm(); break;
     case 'buy': farmAct({ t: 'buy', i: +d.i, q: ui.qty === 'max' ? 'max' : +ui.qty }); break;
     case 'upg': farmAct({ t: 'upg', id: d.id }); break;
     case 'lv': farmAct({ t: 'lv', id: d.id }); break;
@@ -666,9 +669,9 @@ function syncScreen() {
 }
 // 전투가 끝났다: 보던 사람은 결과 화면으로, 농장에 있던 사람은 소식만 받는다
 function onRes(o) { out = o; const b = B, watching = scr === 'battle'; if (watching) banner(o.win ? '승리!' : '물러난다…', '', 1300); else toast(o.text); setTimeout(() => { if (B === b) B = null; if (scr === 'battle') go('result'); else if (!watching) out = null }, watching ? 1400 : 0) }
-let saveAcc = 0, stAcc = 0, stepT = 0, turnT = 0, bAcc = 0;
+let achAcc = 0, saveAcc = 0, stAcc = 0, stepT = 0, turnT = 0, bAcc = 0;
 function hostTick(dt) {
-  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); { const ee = R.evtTick(S, now(), NET.players.length); if (ee) { if (ee.start) logAdd(ee.k === 'boar' ? '멧돼지가 농장에 쳐들어왔어요!' : '버섯 비가 내려요!'); hostSend({ to: '*', d: { t: 'evfx', e: ee } }); evtFx(ee); sendState() } } R.logTick(S, now()).filter(x => x.first).forEach(x => logAdd(`수확 바구니가 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); srvSave() } }
+  if (S && scr !== 'title') { if (R.farmTick(S, now(), dt) === 'gold') SND.play('weak'); { const ee = R.evtTick(S, now(), NET.players.length); if (ee) { if (ee.start) logAdd(ee.k === 'boar' ? '멧돼지가 농장에 쳐들어왔어요!' : '버섯 비가 내려요!'); hostSend({ to: '*', d: { t: 'evfx', e: ee } }); evtFx(ee); sendState() } } R.logTick(S, now()).filter(x => x.first).forEach(x => logAdd(`수확 바구니가 ${ul(R.SP[x.sp].name)} 처음 땄어요!`)); achAcc += dt; if (achAcc > 1) { achAcc = 0; R.achTick(S).forEach(a => { logAdd(`업적 달성: ${a.name} (수확 +1%)`); hostSend({ to: '*', d: { t: 'toast', x: `업적 달성: ${a.name}` } }); toast(`업적 달성: ${a.name}`); SND.play('lv') }); if (R.steward(S)) spritesKey = '' } saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); srvSave() } }
   if (B && !paused) {
     if (B.end) { if (!B.applied) { B.applied = true; const o = R.applyBattle(S, B); save(); srvSave(); logAdd(o.text); flush(); hostSend({ to: '*', d: { t: 'res', out: o } }); sendState(); onRes(o) } }
     else {
@@ -762,7 +765,7 @@ function onHostData(cid, d) {
     bucket[cid] = { tok: 30, at: now() }; sendState(cid); if (B && !B.end) hostSend({ to: cid, d: { t: 'b', B, ev: [] } }); if (scr === 'prep') renderPrep(); return }
   if (!p) return;
   if (d.t === 'click') { const b = bucket[cid] || (bucket[cid] = { tok: 30, at: now() }), t = now(); b.tok = Math.min(40, b.tok + (t - b.at) / 1000 * 22); b.at = t; const n = Math.max(0, Math.min(b.tok | 0, d.n | 0)); if (!n) return; b.tok -= n; const c = Math.max(0, Math.min(n, d.c | 0, Math.ceil(n * .25) + 1)); p.last = t; const got = R.clicks(S, t, n, c, chorusN()); tapEvt(cid, n) }
-  else if (['buy', 'upg', 'lv', 'pet', 'gold', 'harv', 'harvAll', 'logUp', 'give', 'season', 'perk', 'claim', 'jarPut', 'jarOpen'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
+  else if (['buy', 'upg', 'lv', 'pet', 'gold', 'harv', 'harvAll', 'logUp', 'give', 'season', 'perk', 'claim', 'jarPut', 'jarOpen', 'autoBuy'].includes(d.t)) { const r = doFarm(d, cid); if (typeof r === 'string') hostSend({ to: cid, d: { t: 'err', msg: r } }) }
   else if (d.t === 'claim') { claim(cid, String(d.hero)); if (scr === 'prep') renderPrep(); sendState() }
   else if (d.t === 'act' || d.t === 'end' || d.t === 'auto') hostBattle(d, cid);
   else if (d.t === 'ver') { if (String(d.v) > VER) { $('#newVer').classList.remove('hidden'); toast('새 판이 올라왔어요. 새로고침해 주세요'); if (NET.peers.length > 1 && NET.raw && NET.raw.ws) { save(); srvSave(); sendState(); if (B && !B.end) hostSend({ to: '*', d: { t: 'b', B, ev: [] } }); setTimeout(() => { try { NET.raw.ws.close() } catch (e) { } }, 400) } } }
